@@ -2,7 +2,7 @@
 
 **Opened** 2026-11-30 · **Branch** `integration/gate0-1` · **Base commit** `982068b`
 **Trigger** Third adversarial review pass on PR #1 (findings F1 HIGH, F2 MEDIUM).
-**Status** Gates R0–R4 PASSED · **R5.6 found an eighth false merge inside the fix; see Gate R6**
+**Status** COMPLETE — Gates R0–R6 passed. R13 and R14 are open and belong to the reviewer.
 
 This plan is written to be falsifiable. Every gate below states a command and an
 expected output. A gate that cannot be mechanised says `MANUAL` and names who
@@ -141,12 +141,31 @@ in turn and confirmed caught.
 
 | Criterion | Command | Expected |
 |---|---|---|
-| R5.1 | `pytest tests -q` | 0 failed |
-| R5.2 | `tools/gate-check.py --all` | 5 of 5 |
-| R5.3 | `fixtures/r4/build.py --check`, `fixtures/expected/build.py --check`, `maps/r4/rehash.py --check` | all ok |
-| R5.4 | `make verify-clean-clone` | `== clean clone verified ==` |
-| R5.5 | fault-injection matrix | every injection in R1.6/R2.4/R3.1 re-run from a clean tree, each confirmed applied and collected |
-| R5.6 | independent re-review | a fresh agent re-runs the category-(a) probe against the fixed HEAD |
+| R5.1 | `pytest tests -q` | ✅ **1097 passed** |
+| R5.2 | `tools/gate-check.py --all` | ✅ **5 of 5**, no FAIL, no MANUAL |
+| R5.3 | builders `--check` | ✅ all ok — zero re-key end to end |
+| R5.4 | `make verify-clean-clone` | ✅ `== clean clone verified ==` — **after fixing a real break it exposed** |
+| R5.5 | fault-injection matrix | ✅ re-run from a clean tree, each confirmed applied and collected |
+| R5.6 | independent re-review | ✅ ran, and **found an eighth false merge** — see Gate R6 |
+
+**R5.2 needed a quiescent tree to mean anything.** `check_mock_services` runs the whole pytest
+suite against the *working tree*, so gate-check runs launched in the background while fault
+injections were applied reported `Gate 1 BLOCKED` and `Gates passing: 1 of 5`. That was the
+harness observing my own injections. Re-run alone: 5 of 5.
+
+**R5.4 was the highest-value criterion in this plan.** `make verify-clean-clone` is the command
+the PR tells a reviewer to run, and it **exited 1**: DR-021 made the operator path refuse
+without `--source-scope`, and this script *is* the operator path, still on the pre-DR-021
+command line. Neither pytest nor gate-check runs it, so the break sat behind a published claim
+of `== clean clone verified ==`. Both commands in the operator guide's "normal path" were
+unrunnable for the same reason. Now guarded by
+`tests/contracts/test_documented_commands_run.py`, which hands every documented command to the
+real parser and the real policy gate.
+
+That guard was itself broken twice, and both were found only by injecting into it: it stubbed
+`cli._run_files`, *where the policy gate lives*, and passed with `--source-scope` deleted; and
+it wrote a real `batch.jsonl` and `store/` into the repo. Its output in both states was two
+green dots.
 
 R5.6 is in the plan because the previous two passes each found defects *after*
 the prior pass's findings were closed. Closing findings is not evidence of
