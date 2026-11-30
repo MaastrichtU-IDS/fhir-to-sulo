@@ -85,6 +85,10 @@ class AReferenceIntoAnotherServerIsRefused(unittest.TestCase):
                          person_iri("Patient/987"))
 
 
+class _Stop(Exception):
+    """Stops run_file once the recorder has seen the call."""
+
+
 class RunFileHonoursThePipelinesScope(unittest.TestCase):
     """Behavioural, through the entry point operators actually use."""
 
@@ -99,14 +103,35 @@ class RunFileHonoursThePipelinesScope(unittest.TestCase):
                         "radboud-r4")
         self.assertNotEqual(a, b)
 
-    def test_the_pipeline_carries_the_scope_to_run_file(self):
-        import inspect
+    def test_run_file_hands_its_scope_and_base_to_ingest(self):
+        """Behavioural, not a source-text match.
 
-        from fhir_sulo.pipeline.compose import Pipeline
+        This replaces an ``inspect.getsource`` assertion looking for the
+        literal ``source_scope_id=self.source_scope_id``. A guard that reads
+        the source passes whenever the text survives and fails whenever it is
+        merely reworded -- it tracks spelling, not behaviour (DR-021, DR-024).
+        Here the real ``source_context`` is replaced by a recorder, so the
+        test observes the arguments ``run_file`` actually passes.
+        """
+        from unittest import mock
 
-        self.assertIn("source_scope_id", inspect.signature(Pipeline.for_family).parameters)
-        body = inspect.getsource(Pipeline.run_file)
-        self.assertIn("source_scope_id=self.source_scope_id", body)
+        from fhir_sulo.pipeline import compose
+
+        pipeline = object.__new__(compose.Pipeline)
+        object.__setattr__(pipeline, "source_scope_id", "radboud-umc")
+        object.__setattr__(pipeline, "fhir_base_url", "https://radboud.example/fhir/")
+        seen = {}
+
+        def recorder(path, **kwargs):
+            seen.update(kwargs)
+            raise _Stop()
+
+        with mock.patch.object(compose, "source_context", recorder):
+            with self.assertRaises(_Stop):
+                compose.Pipeline.run_file(pipeline, Path("irrelevant.json"))
+
+        self.assertEqual(seen.get("source_scope_id"), "radboud-umc")
+        self.assertEqual(seen.get("fhir_base_url"), "https://radboud.example/fhir/")
 
     def test_the_operator_cli_can_set_the_scope_and_the_index(self):
         """Without these the only cross-system rule can never fire from the

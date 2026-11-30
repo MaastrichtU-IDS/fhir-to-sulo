@@ -164,6 +164,11 @@ class ReferenceResolver:
                 return ResolvedReference(evidence=ReferenceEvidence(
                     kind="contained", raw_reference=text,
                     resolved_target=f"#{cid}", source_element=source_element,
+                    # DR-022. The contained resource states its own type; it was
+                    # recorded only in a note, so the identity bridge had nothing
+                    # to check and substituted the expected type instead.
+                    target_resource_type=ttype,
+                    target_resource_id=cid,
                     notes=_note(
                         f"contained {ttype} with id {cid!r}",
                         "a contained resource has no existence outside this resource; "

@@ -75,7 +75,7 @@ def test_the_audit_record_has_every_required_part():
     assert record["outcome"]["entity_iri"] == outcome.identity.entity_iri
     assert record["outcome"]["key_inputs"]["resource_id"] == "p123"
     versions = record["policy_versions"]
-    assert versions["identity_policy"] == "1.0.0"
+    assert versions["identity_policy"] == "1.1.0"   # DR-022 added reference_target_interpretation
     assert len(versions["policy_bundle_digest"]) == 64
     assert len(record["decision_id"]) == 64
 

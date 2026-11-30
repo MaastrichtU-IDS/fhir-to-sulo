@@ -17,7 +17,7 @@ from .identity_port import IdentityService, RefusingIdentityService, SubjectCont
 from .manifest import Manifest, default_manifest
 from .ntriples import serialize
 from ..contracts import PILOT_SOURCE_SCOPE_ID
-from .profile_conformance import check_declared_profiles
+from .profile_conformance import check_declared_profiles, enforceable_profiles
 from .references import ReferenceResolver
 
 #: Which resource type each reference-valued in-scope element is expected to
@@ -88,9 +88,25 @@ def ingest_resource(resource: Dict[str, Any], json_text: Optional[str] = None,
     # nothing checking it. A declared profile now reaches validated_profiles
     # only by passing its constraints; a non-conformant one raises.
     conformant = set(check_declared_profiles(m, resource))
-    validated = tuple(sorted(set(m.validated_profiles(rtype)) | conformant))
+    # DR-023. R9a closed the `declared & known` half of this union and left the
+    # other half untouched. `Manifest.validated_profiles` takes the resource
+    # TYPE and returns every profile pinned role:"validated" -- for Observation
+    # that is vitalsigns -- without ever looking at the resource. So an eGFR
+    # that DECLARED vitalsigns was rejected on vs-cat, while the same eGFR that
+    # stayed silent was reported as having passed it.
+    #
+    # A pinned profile now counts as validated on one of two grounds, never on
+    # the strength of being pinned:
+    #   - it carries enforceable constraints, so it must be declared AND have
+    #     passed them (that is `conformant`);
+    #   - it carries none, so structural source validation is the whole of what
+    #     it asserts and the base profile is genuinely checked.
+    enforceable = enforceable_profiles(m, rtype)
+    structurally_checked = {
+        p for p in m.validated_profiles(rtype) if not enforceable.get(p)}
+    validated = tuple(sorted(structurally_checked | conformant))
     unenforceable_declared = tuple(sorted(
-        (set(declared) & known) - conformant - set(m.validated_profiles(rtype))))
+        (set(declared) & known) - conformant - structurally_checked))
 
     resolver = ReferenceResolver(m, effective_base=fhir_base_url)
     raw_refs = resolver.resolve_resource(
@@ -109,7 +125,11 @@ def ingest_resource(resource: Dict[str, Any], json_text: Optional[str] = None,
     # recorded canonical URL was wrong for every source but the pinned one.
     canonical_url = (fhir_base_url or m.server_base) + rtype + "/" + str(resource["id"])
     subject_ctx = SubjectContext(
-        source_server_base=m.server_base, dataset_id=dataset_id,
+        # DR-024. The base this resource actually came from, not the pinned
+        # manifest's. DR-020 fixed canonical_url one line above and left this
+        # neighbour reading the pinned value.
+        source_server_base=(fhir_base_url or m.server_base), dataset_id=dataset_id,
+        source_scope_id=source_scope_id,
         source_resource_iri=canonical_url, source_version_id=version_id,
     )
     refs: Dict[str, ResolvedReference] = dict(identity.establish(raw_refs, subject_ctx))

@@ -18,8 +18,10 @@ else.
 
 from __future__ import annotations
 
+import contextlib
 import re
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -183,19 +185,80 @@ class RunFileItselfHonoursTheScopeAndTheBase(unittest.TestCase):
         self.assertIs(out.transform.status, TransformStatus.MAPPED)
 
     def test_the_cli_flags_reach_the_pipeline_not_just_the_help_text(self):
-        """Parsed-and-dropped passes a --help assertion."""
-        import inspect
+        """Parsed-and-dropped passes a --help assertion, and passed a
+        source-text one too.
+
+        This test used to read ``inspect.getsource(cli._run_files)`` for the
+        literal ``source_scope_id=source_scope_id``, under a comment claiming
+        the second half was behavioural -- it was three more source-text
+        matches (DR-024). Now ``_run_files`` is replaced by a recorder, so
+        what is asserted is the arguments ``main`` really passes it.
+        """
+        from unittest import mock
 
         from fhir_sulo.pipeline import cli
 
-        body = inspect.getsource(cli._run_files)
-        for kw in ("source_scope_id=source_scope_id", "fhir_base_url=fhir_base_url",
-                   "person_index=person_index"):
-            self.assertIn(kw, body)
-        # and behaviourally: the parsed namespace carries all three through
-        parser_src = inspect.getsource(cli.main)
-        for flag in ("--source-scope", "--fhir-base", "--person-index"):
-            self.assertIn(flag, parser_src + inspect.getsource(cli))
-        for call in ("source_scope_id=args.source_scope", "fhir_base_url=args.fhir_base",
-                     "person_index_path=args.person_index"):
-            self.assertIn(call, inspect.getsource(cli))
+        seen = {}
+
+        def recorder(family, files, repo, image, quality_mode, metadata=None, **kwargs):
+            seen.update(kwargs)
+            seen["files"] = [str(f) for f in files]
+            return []
+
+        index_path = Path(tempfile.mkdtemp()) / "index.json"
+        build_index().save(str(index_path))
+        argv = ["map", "--family", "egfr",
+                "--source-scope", "radboud-umc",
+                "--fhir-base", "https://radboud.example/fhir/",
+                "--person-index", str(index_path),
+                str(SOURCES["radboud-r4"] / "Observation-egfr-b.json")]
+        with mock.patch.object(cli, "_run_files", recorder):
+            with contextlib.suppress(SystemExit):
+                cli.main(argv)
+
+        self.assertEqual(seen.get("source_scope_id"), "radboud-umc",
+                         "--source-scope was parsed and dropped")
+        self.assertEqual(seen.get("fhir_base_url"), "https://radboud.example/fhir/",
+                         "--fhir-base was parsed and dropped")
+        self.assertEqual(seen.get("person_index_path"), str(index_path),
+                         "--person-index was parsed and dropped")
+
+    def test_run_files_hands_all_three_to_the_pipeline(self):
+        """The OTHER half of the wiring, and the half that was uncovered.
+
+        Deleting ``source_scope_id=source_scope_id`` from ``_run_files``
+        left the entire suite green on 2026-11-30: the only thing watching
+        it was the source-text assertion this file used to carry, and a
+        source-text assertion is not a guard. ``Pipeline.for_family`` is
+        replaced by a recorder, so the kwargs are observed, not read.
+        """
+        from unittest import mock
+
+        from fhir_sulo.pipeline import cli
+
+        index_path = Path(tempfile.mkdtemp()) / "index.json"
+        build_index().save(str(index_path))
+        seen = {}
+
+        class _Stub:
+            def run_file(self, path):
+                return "ran"
+
+        def recorder(family, repo, **kwargs):
+            seen.update(kwargs)
+            return _Stub()
+
+        with mock.patch.object(cli.Pipeline, "for_family", staticmethod(recorder)):
+            cli._run_files(
+                "egfr", [SOURCES["radboud-r4"] / "Observation-egfr-b.json"],
+                REPO, image=None, quality_mode=None,
+                source_scope_id="radboud-umc",
+                fhir_base_url="https://radboud.example/fhir/",
+                person_index_path=str(index_path))
+
+        self.assertEqual(seen.get("source_scope_id"), "radboud-umc",
+                         "_run_files dropped the scope on the way to the Pipeline")
+        self.assertEqual(seen.get("fhir_base_url"), "https://radboud.example/fhir/",
+                         "_run_files dropped the base on the way to the Pipeline")
+        self.assertIsNotNone(seen.get("person_index"),
+                             "_run_files dropped the index on the way to the Pipeline")

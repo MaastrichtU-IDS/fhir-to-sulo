@@ -31,6 +31,9 @@ CTX = SubjectContext(
     source_server_base="https://fhir.example/", dataset_id="synthetic/pilot",
     source_resource_iri="https://fhir.example/Observation/egfr-456",
     source_version_id="1",
+    # DR-024. The mock now refuses to key without one, because keying on the
+    # server base merged every source that shares a pinned base.
+    source_scope_id="fhir-sulo-fixtures-r4",
 )
 
 
@@ -180,7 +183,7 @@ class TestMockIdentityService(unittest.TestCase):
         other = SubjectContext(
             source_server_base=CTX.source_server_base, dataset_id=CTX.dataset_id,
             source_resource_iri="https://fhir.example/Observation/somewhere-else",
-            source_version_id="1")
+            source_version_id="1", source_scope_id=CTX.source_scope_id)
         b = self.svc.establish(refs, other)["Observation.subject"].require_entity_iri()
         self.assertNotEqual(a, b, "two contained #p-inline patients must not merge")
 

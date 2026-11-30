@@ -4,13 +4,22 @@ A reading order for reviewers. The branch is large because it implements six par
 workstreams from the implementation plan; this page says what to read and in what order,
 and is honest about what does not hold.
 
-**Status in one line:** all five gates pass, and **all 12 review items are answered**. Gate 0's
+**Status in one line:** all five gates pass, and **12 of 13 review items are answered** —
+**R13 was raised on 2026-11-30** by the third adversarial review and is open (DR-022). Gate 0's
 sign-off condition (R7, the record/fact distinction) was signed on 2026-10-03, which released
 the ordering hold on Gates 1–4.
 
 Answered is **not** signed off: every terminology and vocabulary binding is still
 `pilot-provisional` and nothing is `approved`, which is why
 [`REVIEW-REQUEST.md`](REVIEW-REQUEST.md) stays `Status: OPEN`.
+
+Three independent adversarial review passes have now run on this branch, each after the
+previous pass's findings were closed, and **each one found a false merge the suite was green
+over** — seven in total (DR-014, DR-018 ×3, DR-019, DR-020, DR-022). The remediation plan for
+the third pass, with its gates and pass conditions, is in
+[`PLAN-reference-type-fidelity.md`](PLAN-reference-type-fidelity.md). A green suite on this
+identity path is not evidence that it is correct; it is evidence that the last pass's defects
+are fixed.
 
 ```
 $ FHIR_SULO_REQUIRE_ENGINE=1 FHIR_SULO_ENGINE_TESTS=1 python3 tools/gate-check.py --all

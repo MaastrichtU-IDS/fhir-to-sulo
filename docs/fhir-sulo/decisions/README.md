@@ -1,6 +1,6 @@
 # Decision records
 
-45 records. The numbering is by owner, not by date: **DR-0xx** integration and reviewer
+48 records. The numbering is by owner, not by date: **DR-0xx** integration and reviewer
 rulings, **DR-1xx** ingestion, **DR-2xx** maps, **DR-3xx** engine, **DR-4xx** identity and
 terminology, **DR-6xx** provenance, validation and operations.
 
@@ -32,6 +32,9 @@ held.
 | ★ | [DR-019](DR-019-the-source-scope-was-in-no-key-field.md) | two hospitals shared one replacement slot, so one superseded the other |
 | ★ | [DR-020](DR-020-contained-fusion-alias-shadowing-and-the-canonical-url.md) | a contained resource fused with a top-level patient; two smaller holes |
 | ★ | [DR-021](DR-021-a-flag-that-could-not-be-used-and-guards-that-did-not-guard.md) | --fhir-base broke every run; three features could be switched off, suite green |
+| ★ | [DR-022](DR-022-a-reference-keyed-on-the-type-it-was-expected-to-have.md) | **a reference keyed on the type it was *expected* to have; a Device became a person** |
+| ★ | [DR-023](DR-023-validated-meant-pinned-on-the-other-half.md) | **R9a** closed one half of the rubber stamp; "validated" still meant "pinned" in the other |
+| ★ | [DR-024](DR-024-the-guards-that-tracked-spelling.md) | a regression guard the regression walked past; two pre-DR-014 scoping formulas |
 
 ## Ingestion (DR-1xx)
 

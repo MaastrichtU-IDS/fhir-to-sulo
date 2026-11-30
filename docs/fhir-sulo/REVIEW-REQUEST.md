@@ -1,6 +1,7 @@
 # Consolidated review request — clinical and ontology interpretations
 
-**Status:** OPEN — all 12 items now have a reviewer answer, but the request is **not closed**.
+**Status:** OPEN — 12 of 13 items have a reviewer answer, and **R13 is newly raised and unanswered**.
+The request is **not closed**.
 Answered is not signed off: every terminology and vocabulary binding is still
 `pilot-provisional`, nothing is `approved`, and `clinically_signed_off_statuses` is empty of
 members. Three answers also carry live residues — **R2** is explicitly provisional and flagged
@@ -8,7 +9,8 @@ for revisiting against other ULOs, **R8b**'s rule is built and demonstrated but 
 identifier system is enabled yet, and **R9a** enforces a declared subset of `vitalsigns`. None
 of these blocks a gate.
 **Answered:** R1 · R2 · R3 · R4 · R5 · R6 · R7 · R8 · R9 · R10 · R11 · R12.
-**0 of 12 unanswered.** R12 answered 2026-10-03 (DR-013). R3 is answered bar two residues; R7 is signed off; R8 is fully answered (DR-010 OntoClean, DR-011 identifier keying); R9 is answered and applied (DR-012). R5b closed with nothing to implement; **R5c withdrawn** — its premise was false.
+**Open:** R13 (raised 2026-11-30, DR-022) — refusing a conformant reference that names no human.
+**1 of 13 unanswered.** R12 answered 2026-10-03 (DR-013). R3 is answered bar two residues; R7 is signed off; R8 is fully answered (DR-010 OntoClean, DR-011 identifier keying); R9 is answered and applied (DR-012). R5b closed with nothing to implement; **R5c withdrawn** — its premise was false.
 R1's namespace `https://w3id.org/ontostart/fhir2sulo/` is applied; R4, R6 and R11 are being
 applied to the maps and shapes.
 **Raised by:** Agent 1 (integration lead)
@@ -750,6 +752,56 @@ assert one.
 
 `policy_version` gained `+part-1.0.0`: a fourth reviewed table that can change emitted triples
 must appear in what a `RunRecord` carries.
+
+---
+
+## R13 — A conformant reference that names no human: refuse, or something else?  🔶 OPEN
+
+**Raised 2026-11-30 by the third adversarial review of PR #1. See
+[DR-022](decisions/DR-022-a-reference-keyed-on-the-type-it-was-expected-to-have.md).
+This item is OPEN and is NOT answered by me.**
+
+The pipeline used to key a reference on the type it was *expected* to point at, so
+`Observation.subject` → `Device/123` minted `Patient/123`'s person and, with an index loaded,
+gave the device that human's national person number. Fixed: a reference now keys on the type it
+actually points at.
+
+The fix forces a question that the defect had hidden. In FHIR R4:
+
+| element | legal targets | which of them are humans? |
+| --- | --- | --- |
+| `Observation.subject` | Patient \| Group \| **Device** \| **Location** | Patient |
+| `Encounter.subject` | Patient \| **Group** | Patient |
+| `Encounter.participant.individual` | Practitioner \| **PractitionerRole** \| RelatedPerson | Practitioner, RelatedPerson |
+
+The bolded targets are **conformant FHIR with no person in them**. Before the fix they mapped,
+to the wrong person. Now they are refused and the resource produces no target graph.
+
+**A.** Refuse, as implemented. A record whose subject is a device or a population is not a
+statement about a patient, and this pilot's maps all attach the result to a person.
+
+**B.** Map them, with a non-person subject (`sulo:MaterialEntity` for a Device, some collective
+for a Group). Larger: every shipped map assumes a person subject.
+
+**C.** Refuse `Device`/`Location` but treat `Group` differently, if a population-level
+observation is in scope for this pilot.
+
+I have implemented **A** because it is the conservative reading — it declines to assert rather
+than asserting something unverified — and because ID-R5 and the new ID-R15 already state it.
+**It is not approved.** It changes the outcome for input that is valid FHIR, which is exactly
+the kind of change this list exists for.
+
+Two sub-questions travel with it:
+
+- **R13a.** `PractitionerRole` is treated as **not** person-denoting: it is a role resource and
+  the human sits behind its `.practitioner` reference, which this pilot does not dereference.
+  Minting a person from it would repeat the error R8a corrected. Confirm, or ask for the
+  dereference.
+- **R13b.** `RelatedPerson` **is** treated as person-denoting in the participant slot, which is
+  what repairs the under-merge in DR-022. A RelatedPerson is a human; whether one should be
+  reunified with a Patient record by a shared BSN is the R8b question again, now reachable.
+
+Every entry in the new `reference_target_interpretation` table is `pilot-provisional`.
 
 ---
 

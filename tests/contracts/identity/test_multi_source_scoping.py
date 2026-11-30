@@ -31,6 +31,7 @@ from fhir_sulo.identity import (
     SourceScope,
 )
 from fhir_sulo.ingest import ingest_file
+from fhir_sulo.pipeline.services import _scope_of
 
 FIXTURE = "fixtures/r4/encounter/enc-baseline/enc-9.json"
 
@@ -102,15 +103,36 @@ class ThePipelineHonoursItEndToEnd(unittest.TestCase):
         b = _scope_of(ingest_file(FIXTURE, source_scope_id="radboud-umc"))
         self.assertNotEqual(a.scope_id, b.scope_id)
 
-    def test_no_module_constant_is_used_for_scoping_any_more(self):
-        """Regression guard on the shape of the bug, not just its symptom."""
-        import inspect
+    def test_the_scope_is_a_function_of_the_input_not_a_constant(self):
+        """Regression guard on the SHAPE of the bug, not just one symptom.
 
-        from fhir_sulo.pipeline import services
+        This replaces an ``inspect.getsource`` assertion that looked for the
+        literal ``SourceScope(SCOPE_ID`` in ``entity_for_reference``. Review
+        on 2026-11-30 reintroduced the module constant inside ``_scope_of``
+        -- a function the old guard never inspected -- and it **passed with
+        the false merge live**. A guard that a reinstated bug walks straight
+        past is not a guard, whatever its docstring says (DR-021, DR-024).
 
-        body = inspect.getsource(services.entity_for_reference)
-        self.assertNotIn("SourceScope(SCOPE_ID", body)
-        self.assertIn("_scope_of(ctx)", body)
+        Stated behaviourally: N distinct source scopes must produce N
+        distinct scopes. Any constant, anywhere on the path, collapses them.
+        """
+        scopes = ["maastricht-umc", "radboud-umc", "amc", "umcg", "erasmus-mc"]
+        got = [_scope_of(ingest_file(FIXTURE, source_scope_id=s)) for s in scopes]
+        self.assertEqual([g.scope_id for g in got], scopes)
+        self.assertEqual(len({g.scope_id for g in got}), len(scopes))
+
+    def test_distinct_scopes_give_distinct_people_for_one_resource_id(self):
+        """The same guard at the level that actually matters: the IRI."""
+        from fhir_sulo.identity import IdentityService
+        from fhir_sulo.pipeline.services import entity_for_reference
+
+        svc = IdentityService()
+        iris = set()
+        for scope in ("maastricht-umc", "radboud-umc", "amc"):
+            ctx = ingest_file(FIXTURE, source_scope_id=scope)
+            iris.add(entity_for_reference(
+                svc, ctx, "Encounter.subject", "Patient").entity_iri)
+        self.assertEqual(len(iris), 3, "three hospitals' Patient/p123 became one person")
 
 
 if __name__ == "__main__":

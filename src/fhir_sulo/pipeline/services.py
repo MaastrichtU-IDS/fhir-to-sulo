@@ -14,6 +14,7 @@ into the engine as ``staticVars``.
 from __future__ import annotations
 
 import copy
+import re
 from pathlib import Path
 from typing import Optional
 
@@ -103,6 +104,68 @@ def _scope_of(ctx) -> "SourceScope":
 
     return SourceScope(scope_id, base)
 
+_ELEMENT_INDEX = re.compile(r"\[\d+\]")
+
+
+def _target_rule(svc, element_path: str):
+    """The reviewed entry for this element, or a refusal.
+
+    DR-022. Two questions, deliberately separate. ``fhir_r4_targets`` is a
+    fact about the FHIR R4 specification -- a target outside it is
+    non-conformant input (ID-R5). ``person_denoting`` is an ontological
+    interpretation and carries a review status, because
+    ``Observation.subject`` -> ``Group`` is perfectly conformant FHIR with no
+    human in it.
+    """
+    table = (svc.policy.identity.get("reference_target_interpretation") or {})
+    key = _ELEMENT_INDEX.sub("", element_path)
+    rule = (table.get("elements") or {}).get(key)
+    if rule is None:
+        raise ReferenceNotAPerson(
+            "element-not-in-reference-target-table",
+            "element %r has no entry in identity-policy reference_target_interpretation, "
+            "so there is no reviewed statement of which target types it may point at or "
+            "which of them denote a person. Defaulting to the expected type is what let "
+            "Observation.subject -> Device/123 mint Patient/123 (DR-022)." % key,
+        )
+    return key, tuple(rule.get("fhir_r4_targets") or ()), tuple(rule.get("person_denoting") or ())
+
+
+def _person_target_type(svc, element_path: str, actual: str, expected_type: str, raw: str):
+    """Check the type the reference ACTUALLY points at. Never substitute."""
+    key, legal, person = _target_rule(svc, element_path)
+    if expected_type not in person:
+        # The caller and the reviewed table disagree about what this element is
+        # for. That is a defect in one of them, not something to paper over.
+        from fhir_sulo.identity.service import PolicyInconsistent
+
+        raise PolicyInconsistent(
+            "caller asked %r of %s but the reviewed table's person_denoting types for it "
+            "are %s" % (expected_type, key, ", ".join(person) or "(none)"))
+    if not actual:
+        raise ReferenceNotAPerson(
+            "reference-target-type-unparsed",
+            "reference %r gave reference resolution no target resource type, so which "
+            "person it names cannot be established." % raw,
+        )
+    if actual not in legal:
+        raise ReferenceNotAPerson(
+            "unexpected-resource-type",
+            "ID-R5. %s points at a %s (%r), which is not a legal target for that element "
+            "in FHIR R4 (%s). This is non-conformant input, not an identity question."
+            % (key, actual, raw, " | ".join(legal)),
+        )
+    if actual not in person:
+        raise ReferenceNotAPerson(
+            "target-is-not-a-person",
+            "ID-R15. %s points at a %s (%r). That is conformant FHIR -- R4 allows %s "
+            "here -- but only %s denote a human, so there is no person to mint. Keying it "
+            "as one would have given a %s this source's %s of the same id."
+            % (key, actual, raw, " | ".join(legal), " | ".join(person), actual, person[0]),
+        )
+    return actual, person
+
+
 def entity_for_reference(svc, ctx, element_path: str, expected_type: str):
     """Agent 5's ``EntityIdentity`` for one of Agent 2's resolved references.
 
@@ -129,17 +192,23 @@ def entity_for_reference(svc, ctx, element_path: str, expected_type: str):
         # UNLESS the identifier system is person-identifying. That is a policy
         # question, so this states the facts and lets the service answer it:
         # ID-R12 keys on the identifier, ID-R14 rejects if it is not allowlisted.
+        # A logical reference carries no address and no parsed target type, so
+        # the element's declared person types are all there is to go on. ID-R12
+        # keys on the identifier alone, so resource_type is not a key input
+        # here -- it only decides whether the reference may denote a person.
+        _key, _legal, person_types = _target_rule(svc, element_path)
+        logical_type = ev.target_resource_type or expected_type
         evidence = ReferenceEvidence(
             evidence_id=element_path,
             kind=ev.kind,
             source_scope=_scope_of(ctx),
-            resource_type=expected_type,
+            resource_type=logical_type,
             resource_id="",
             identifier_system=ev.identifier_system,
             identifier_value=ev.identifier_value,
         )
         outcome = svc.resolve(
-            IdentityRequest(ev.raw_reference, (expected_type,), (evidence,),
+            IdentityRequest(ev.raw_reference, person_types, (evidence,),
                             entity_kind="person",
                             referring_resource_url=ctx.canonical_url)
         )
@@ -149,7 +218,8 @@ def entity_for_reference(svc, ctx, element_path: str, expected_type: str):
 
     if ev.resolved_target is None or ev.kind in ("unresolvable", "identifier-only"):
         # Zero candidates: the identity service's own ID-R2 rejection.
-        outcome = svc.resolve(IdentityRequest(ev.raw_reference, (expected_type,), ()))
+        _key, _legal, person_types = _target_rule(svc, element_path)
+        outcome = svc.resolve(IdentityRequest(ev.raw_reference, person_types, ()))
         raise ReferenceNotAPerson(outcome.reason_code, outcome.reason)
 
     # IR-604: contained-reference scoping used to be applied here, by building
@@ -192,11 +262,18 @@ def entity_for_reference(svc, ctx, element_path: str, expected_type: str):
         canonical = ev.resolved_target
         container_url = None
 
+    # DR-022. The type the reference POINTS AT, checked against the reviewed
+    # table -- never the type the element was expected to point at. Passing
+    # expected_type here made both sides of ID-R5's check the same value, so a
+    # Device subject minted the Patient of the same id and inherited their
+    # national person number, with key_inputs recording "Patient".
+    actual_type, person_types = _person_target_type(
+        svc, element_path, ev.target_resource_type, expected_type, ev.raw_reference)
     evidence = ReferenceEvidence(
         evidence_id=element_path,
         kind=ev.kind,
         source_scope=_scope_of(ctx),
-        resource_type=expected_type,
+        resource_type=actual_type,
         resource_id=resource_id,
         canonical_url=canonical,
         container_url=container_url,
@@ -210,7 +287,7 @@ def entity_for_reference(svc, ctx, element_path: str, expected_type: str):
     # key input, which is record provenance, not a claim about the person's nature.
     kind = "person"
     outcome = svc.resolve(
-        IdentityRequest(ev.raw_reference, (expected_type,), (evidence,), entity_kind=kind,
+        IdentityRequest(ev.raw_reference, person_types, (evidence,), entity_kind=kind,
                         referring_resource_url=ctx.canonical_url)
     )
     if not outcome.is_resolved:

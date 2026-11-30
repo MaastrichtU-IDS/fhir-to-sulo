@@ -1,6 +1,6 @@
 {
   "policy_id": "identity-policy",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "status": "draft-awaiting-reviewer",
   "owner": "Agent 5 (identity and terminology)",
   "notes": [
@@ -168,6 +168,13 @@
       "then": "rejected",
       "reason_code": "identifier-not-person-identifying",
       "note": "Distinct from ID-R6 incomplete-key-inputs, which is true of this case but says nothing useful. This names the actual reason and the actual remedy."
+    },
+    {
+      "rule_id": "ID-R15-target-is-not-a-person",
+      "when": "The reference target's type is legal for the element under reference_target_interpretation but is not in that element's person_denoting list.",
+      "then": "rejected",
+      "reason_code": "target-is-not-a-person",
+      "note": "Conformant FHIR that names no human. Distinct from ID-R5, which is non-conformant input."
     }
   ],
   "ambiguity": {
@@ -290,5 +297,60 @@
     }
   ],
   "person_identifying_identifier_systems_why_this_rarely_fires": "For R8b to merge anything, the Patient-side and Practitioner-side references must carry the SAME Identifier.system. That is a stronger condition than it first appears: a patient typically carries an MRN or a national person number, while a practitioner typically carries a national PROVIDER number (NPI, BIG). Those are different namespaces and will never match. The rule fires only where one national PERSON number is recorded on both -- which is normal in the Netherlands and the Nordics, and unusual in the US.",
-  "identifier_system_aliasing": "An identifier system has more than one legitimate spelling. BSN is http://fhir.nl/fhir/NamingSystem/bsn in FHIR-native systems and urn:oid:2.16.840.1.113883.2.4.6.3 in anything derived from HL7 v2 or CDA. Across a variety of healthcare systems BOTH will arrive. Exact-string matching would index one spelling, miss the other, and reunify nobody -- silently, because an unindexed record does not fail, it just keys on its address. So each entry may declare `equivalent_systems`, and every alias is canonicalised to the entry's primary `system` BEFORE keying. Canonicalising is not cosmetic: the system string is a key input, so two spellings left alone would give one person two IRIs."
+  "identifier_system_aliasing": "An identifier system has more than one legitimate spelling. BSN is http://fhir.nl/fhir/NamingSystem/bsn in FHIR-native systems and urn:oid:2.16.840.1.113883.2.4.6.3 in anything derived from HL7 v2 or CDA. Across a variety of healthcare systems BOTH will arrive. Exact-string matching would index one spelling, miss the other, and reunify nobody -- silently, because an unindexed record does not fail, it just keys on its address. So each entry may declare `equivalent_systems`, and every alias is canonicalised to the entry's primary `system` BEFORE keying. Canonicalising is not cosmetic: the system string is a key input, so two spellings left alone would give one person two IRIs.",
+  "reference_target_interpretation": {
+    "notes": [
+      "DR-022. Which resource type a reference POINTS AT decides whether it denotes a person, and which person. The pipeline used to pass the type the element was EXPECTED to point at, so Observation.subject -> Device/123 minted Patient/123's person -- and, with an index loaded, gave the device that patient's national person number. ID-R5 could not fire, because the caller set the candidate type from the expected type.",
+      "Two separate questions are answered here and they must not be conflated. (1) Is this target type LEGAL for this element in FHIR R4? That is a fact about the specification, not an interpretation; a violation is non-conformant input and is rejected under ID-R5. (2) Does this legal target type denote a PERSON? That is an ontological interpretation and carries a review status, because Observation.subject -> Group and -> Device are perfectly conformant FHIR and yet there is no human to mint.",
+      "RelatedPerson is person_denoting and is a legal Encounter.participant.individual target. It was already indexed by PERSON_RESOURCE_TYPES, but the lookup key was only ever Patient or Practitioner, so the entry could never be reached and one human received a second IRI (the under-merge corollary of the same defect).",
+      "PractitionerRole is deliberately NOT person_denoting. It is a role resource: the person is behind its .practitioner reference, which this pilot does not dereference. Minting a person from it would attribute the role's identity to a human -- the OntoClean error R8a already corrected."
+    ],
+    "status": "pilot-provisional",
+    "reviewer_item": "R13, OPEN",
+    "defaults": {
+      "target_type_not_legal_for_element": "rejected",
+      "target_type_legal_but_not_person_denoting": "no-person",
+      "element_not_in_this_table": "rejected",
+      "target_type_unparsed": "rejected"
+    },
+    "elements": {
+      "Observation.subject": {
+        "fhir_r4_targets": [
+          "Patient",
+          "Group",
+          "Device",
+          "Location"
+        ],
+        "person_denoting": [
+          "Patient"
+        ],
+        "status": "pilot-provisional",
+        "note": "R4 Observation.subject targets Patient|Group|Device|Location. Only Patient is a human."
+      },
+      "Encounter.subject": {
+        "fhir_r4_targets": [
+          "Patient",
+          "Group"
+        ],
+        "person_denoting": [
+          "Patient"
+        ],
+        "status": "pilot-provisional",
+        "note": "R4 Encounter.subject targets Patient|Group."
+      },
+      "Encounter.participant.individual": {
+        "fhir_r4_targets": [
+          "Practitioner",
+          "PractitionerRole",
+          "RelatedPerson"
+        ],
+        "person_denoting": [
+          "Practitioner",
+          "RelatedPerson"
+        ],
+        "status": "pilot-provisional",
+        "note": "R4 targets Practitioner|PractitionerRole|RelatedPerson. PractitionerRole is a role, not a human; the person sits behind its .practitioner reference and this pilot does not dereference it."
+      }
+    }
+  }
 }

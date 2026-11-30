@@ -35,6 +35,20 @@ class EveryDecisionRecordIsIndexed(unittest.TestCase):
     def test_the_index_links_nothing_that_does_not_exist(self):
         self.assertEqual(sorted(self.linked - self.on_disk), [])
 
+    def test_the_stated_record_count_is_the_real_one(self):
+        """A number written once and never recomputed goes stale silently.
+
+        PR #1's evidence block claimed "1017 passed" against a suite that had
+        grown to 1062, and named KEY_SPEC_VERSION graph-key/2 when the code
+        said /3. Both were true when written. A reviewer who checks a stated
+        number and finds it wrong has to doubt the rest (DR-024).
+        """
+        stated = re.search(r"^(\d+) records\.", self.index, re.M)
+        self.assertIsNotNone(stated, "the index no longer states a record count")
+        self.assertEqual(int(stated.group(1)), len(self.on_disk),
+                         "the index says %s records; there are %d on disk"
+                         % (stated.group(1), len(self.on_disk)))
+
     def test_every_record_states_a_status(self):
         missing = [
             p.name for p in sorted(DECISIONS.glob("DR-*.md"))

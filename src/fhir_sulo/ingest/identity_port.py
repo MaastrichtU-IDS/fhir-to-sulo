@@ -56,6 +56,12 @@ class SubjectContext:
     dataset_id: str
     source_resource_iri: str
     source_version_id: str
+    #: DR-014's formula. ``source_server_base`` used to carry the PINNED
+    #: manifest base for every resource, so two hospitals' Patient/123 keyed
+    #: alike. The scope id is what distinguishes them and it travels with the
+    #: resource. Optional only so an existing caller that supplies neither is
+    #: refused loudly below rather than keyed under a default.
+    source_scope_id: str = ""
 
 
 class IdentityService:
@@ -123,7 +129,17 @@ class MockIdentityService(IdentityService):
             # the same entity. Stripping _history is the policy, stated here so
             # Agent 5 can agree or override it.
             target = ev.resolved_target.split("/_history/")[0]
-            scope_key = f"resource|{ctx.source_server_base}|{ctx.dataset_id}|{target}"
+            # DR-021/DR-024. This mock kept the pre-DR-014 formula long after
+            # the real service dropped it: keying on the server base and
+            # dataset merges two sources that share a pinned base. It is
+            # test-only, but a mock that answers multi-source questions WRONGLY
+            # is worse than one that refuses to answer them.
+            if not ctx.source_scope_id:
+                raise ValueError(
+                    "SubjectContext carries no source_scope_id, so this mock cannot "
+                    "say which source the resource came from. Keying it under the "
+                    "server base merges every source that shares one (DR-014).")
+            scope_key = f"resource|{ctx.source_scope_id}|{ctx.dataset_id}|{target}"
             prefix = "entity"
         digest = hashlib.sha256(scope_key.encode("utf-8")).hexdigest()[:16]
         return ResolvedReference(
