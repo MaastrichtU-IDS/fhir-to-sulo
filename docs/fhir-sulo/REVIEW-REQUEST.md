@@ -1,6 +1,6 @@
 # Consolidated review request — clinical and ontology interpretations
 
-**Status:** OPEN — 12 of 13 items have a reviewer answer, and **R13 is newly raised and unanswered**.
+**Status:** OPEN — 12 of 14 items have a reviewer answer; **R13 and R14 are newly raised and unanswered**.
 The request is **not closed**.
 Answered is not signed off: every terminology and vocabulary binding is still
 `pilot-provisional`, nothing is `approved`, and `clinically_signed_off_statuses` is empty of
@@ -9,8 +9,8 @@ for revisiting against other ULOs, **R8b**'s rule is built and demonstrated but 
 identifier system is enabled yet, and **R9a** enforces a declared subset of `vitalsigns`. None
 of these blocks a gate.
 **Answered:** R1 · R2 · R3 · R4 · R5 · R6 · R7 · R8 · R9 · R10 · R11 · R12.
-**Open:** R13 (raised 2026-11-30, DR-022) — refusing a conformant reference that names no human.
-**1 of 13 unanswered.** R12 answered 2026-10-03 (DR-013). R3 is answered bar two residues; R7 is signed off; R8 is fully answered (DR-010 OntoClean, DR-011 identifier keying); R9 is answered and applied (DR-012). R5b closed with nothing to implement; **R5c withdrawn** — its premise was false.
+**Open:** R13 (DR-022) — refusing a conformant reference that names no human · R14 (DR-025) — address versus carried person identifier. Both raised 2026-11-30.
+**2 of 14 unanswered.** R12 answered 2026-10-03 (DR-013). R3 is answered bar two residues; R7 is signed off; R8 is fully answered (DR-010 OntoClean, DR-011 identifier keying); R9 is answered and applied (DR-012). R5b closed with nothing to implement; **R5c withdrawn** — its premise was false.
 R1's namespace `https://w3id.org/ontostart/fhir2sulo/` is applied; R4, R6 and R11 are being
 applied to the maps and shapes.
 **Raised by:** Agent 1 (integration lead)
@@ -802,6 +802,42 @@ Two sub-questions travel with it:
   reunified with a Patient record by a shared BSN is the R8b question again, now reachable.
 
 Every entry in the new `reference_target_interpretation` table is `pilot-provisional`.
+
+---
+
+## R14 — When a reference carries both an address and a person identifier, which wins?  🔶 OPEN
+
+**Raised 2026-11-30 by the re-review of `2b56915`. See
+[DR-025](decisions/DR-025-the-logical-reference-path-kept-the-whole-defect.md).
+OPEN and not answered by me.**
+
+`Reference.reference` and `Reference.identifier` are both legal in one reference, and that is
+the ordinary shape of a cross-organisation reference. The pipeline keys on the address and
+**discards the identifier** — including a national person number, the one piece of evidence
+that would reunify the record with another source's:
+
+```
+mumc-r4     subject = {"reference":"Patient/123", "identifier":{BSN, "900001"}}  -> person-fed66683…
+radboud-r4  subject = {"reference":"Patient/777", "identifier":{BSN, "900001"}}  -> person-30ef6675…
+the same BSN written as an identifier-only reference                             -> person-39e69ed5…
+```
+
+**Three IRIs, one human.** The identity policy's own `accepted_merge_evidence` reads *"A
+reference carries exactly one FHIR Identifier whose system is listed"* and calls R8b the
+primary cross-system identity rule, with **no exclusion** for a reference that also carries an
+address. So the code and the policy currently disagree, and the code is winning silently.
+
+**A.** Address wins; a carried identifier is lineage only. Simple, and it means a cross-org
+reference written the normal way never reunifies.
+**B.** A person-identifying identifier wins over the address when one is present and
+allowlisted — which is what the policy text already says.
+**C.** Both are used: key on the identifier, keep the address as lineage, and treat a
+disagreement between them as an ambiguity to refuse rather than resolve.
+
+**Nothing is implemented.** Keying is unchanged. The only change made is that the dropped
+identifier is now **recorded in the evidence notes** instead of vanishing, because settling
+this by silence is how it went unnoticed. `tests/contracts/ingest/test_carried_identifier_is_not_silent.py`
+pins both halves: the note is present, and keying has *not* moved.
 
 ---
 

@@ -1,6 +1,6 @@
 # Decision records
 
-48 records. The numbering is by owner, not by date: **DR-0xx** integration and reviewer
+49 records. The numbering is by owner, not by date: **DR-0xx** integration and reviewer
 rulings, **DR-1xx** ingestion, **DR-2xx** maps, **DR-3xx** engine, **DR-4xx** identity and
 terminology, **DR-6xx** provenance, validation and operations.
 
@@ -35,6 +35,7 @@ held.
 | ★ | [DR-022](DR-022-a-reference-keyed-on-the-type-it-was-expected-to-have.md) | **a reference keyed on the type it was *expected* to have; a Device became a person** |
 | ★ | [DR-023](DR-023-validated-meant-pinned-on-the-other-half.md) | **R9a** closed one half of the rubber stamp; "validated" still meant "pinned" in the other |
 | ★ | [DR-024](DR-024-the-guards-that-tracked-spelling.md) | a regression guard the regression walked past; two pre-DR-014 scoping formulas |
+| ★ | [DR-025](DR-025-the-logical-reference-path-kept-the-whole-defect.md) | **the eighth false merge, inside the fix for the seventh**: the logical-reference path kept all of it |
 
 ## Ingestion (DR-1xx)
 

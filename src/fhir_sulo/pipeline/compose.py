@@ -36,6 +36,7 @@ from .families import Family, family_for
 from .manifest import MapFiles, discover
 from .runner import MapRun, MapRunner
 from ..provenance.run_records import RunInputs, build_run_record, output_digest
+from ..identity.service import PolicyInconsistent
 from .services import ReferenceNotAPerson, policy_bundle, source_context
 
 
@@ -257,6 +258,16 @@ class Pipeline:
                 manifest, bindings, context,
                 IdentityService(policy, person_index=self.person_index),
                 TerminologyService(policy), canonical_url)
+        except PolicyInconsistent as exc:
+            # DR-025. A self-contradictory reviewed table is a defect in the
+            # policy, not in the resource. It must still arrive as a refusal
+            # an operator can read, not a traceback out of a mapping run.
+            reason = "identity-policy-inconsistent: %s" % exc
+            return PipelineOutcome(
+                source=context, family=self.family.name,
+                transform=_ineligible(TransformStatus.REJECTED, reason,
+                                      **identity_keys),
+                ntriples=(), notes=(reason,))
         except ReferenceNotAPerson as exc:
             # Not an error: the identity service declining is a designed
             # outcome, and inventing a subject to get a graph would be the

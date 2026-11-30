@@ -63,6 +63,18 @@ def _subject(svc, reference):
     return entity_for_reference(svc, ctx, "Observation.subject", "Patient")
 
 
+def _logical_subject(svc, declared_type, value="900001"):
+    """A logical reference: Reference.type + Reference.identifier, no address."""
+    r = copy.deepcopy(_load(EGFR))
+    r["id"] = "probe"
+    ref = {"identifier": {"system": BSN, "value": value}}
+    if declared_type is not None:
+        ref["type"] = declared_type
+    r["subject"] = ref
+    ctx = ingest_resource(r, source_scope_id=SCOPE, fhir_base_url=BASE)
+    return entity_for_reference(svc, ctx, "Observation.subject", "Patient")
+
+
 def _individual(svc, reference):
     r = copy.deepcopy(_load(ENC))
     r["id"] = "probe"
@@ -168,3 +180,63 @@ class ThePipelineCanActuallyReachIDR5(unittest.TestCase):
         self.assertIn(caught.exception.reason_code,
                       ("target-is-not-a-person", "unexpected-resource-type"))
         self.assertIn("Device", str(caught.exception))
+
+
+class TheSameClaimWrittenTwoWaysGetsTheSameAnswer(unittest.TestCase):
+    """DR-025. The logical-reference path kept the whole DR-022 defect.
+
+    ``services.py`` called ``_target_rule`` for the person types and never
+    ``_person_target_type``, and the resolver recorded ``Reference.type`` in a
+    note only -- so ``logical_type`` was always ``expected_type``. Observed on
+    2b56915, with an index holding Patient/123's person number::
+
+        reference="Device/123"                      -> REFUSED
+        {"type": "Device", "identifier": {...}}     -> person-39e69ed5…
+
+    Both are the same assertion about the same human. One was refused and the
+    other returned that human's national person number to a device. The index
+    lookup is not even involved: ID-R12 keys on the identifier alone, so the
+    only thing standing between a Device and a person was a type check that
+    this branch never ran.
+    """
+
+    def setUp(self):
+        self.svc = IdentityService(person_index=_index(
+            {"resourceType": "Patient", "id": "123",
+             "identifier": [{"system": BSN, "value": "900001"}]}))
+
+    def test_a_logical_patient_reference_still_resolves(self):
+        got = _logical_subject(self.svc, "Patient")
+        self.assertEqual(got.rule_id, "ID-R12-identifier-keyed-person")
+
+    def test_the_two_spellings_of_one_claim_agree(self):
+        """Whatever the answer is, it must not depend on the spelling."""
+        for declared in ("Device", "Group", "Location"):
+            with self.subTest(declared_type=declared):
+                with self.assertRaises(ReferenceNotAPerson) as logical:
+                    _logical_subject(self.svc, declared)
+                with self.assertRaises(ReferenceNotAPerson) as literal:
+                    _subject(self.svc, "%s/123" % declared)
+                self.assertEqual(logical.exception.reason_code,
+                                 literal.exception.reason_code)
+
+    def test_a_logical_non_person_does_not_get_a_persons_number(self):
+        patient = _logical_subject(self.svc, "Patient")
+        for declared in ("Device", "Group", "Location", "Practitioner"):
+            with self.subTest(declared_type=declared):
+                with self.assertRaises(ReferenceNotAPerson) as caught:
+                    _logical_subject(self.svc, declared)
+                self.assertNotEqual(getattr(caught.exception, "entity_iri", None),
+                                    patient.entity_iri)
+
+    def test_an_illegal_logical_target_is_ID_R5_not_ID_R15(self):
+        """Practitioner is not a legal Observation.subject target at all."""
+        with self.assertRaises(ReferenceNotAPerson) as caught:
+            _logical_subject(self.svc, "Practitioner")
+        self.assertEqual(caught.exception.reason_code, "unexpected-resource-type")
+
+    def test_a_logical_reference_with_no_type_is_refused_not_defaulted(self):
+        """Defaulting to the expected type is how this went wrong twice."""
+        with self.assertRaises(ReferenceNotAPerson) as caught:
+            _logical_subject(self.svc, None)
+        self.assertEqual(caught.exception.reason_code, "reference-target-type-unparsed")

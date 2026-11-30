@@ -177,7 +177,20 @@ def entity_for_reference(svc, ctx, element_path: str, expected_type: str):
     """
     from fhir_sulo.identity import IdentityRequest, ReferenceEvidence, SourceScope
 
-    ref = ctx.resolved_references[element_path]
+    # DR-025. An element the resolver never saw used to escape as a bare
+    # KeyError. Encounter.participant is 0..1 in R4 and a participant may
+    # carry a `type` with no `individual`, which ingests as ELIGIBLE -- so an
+    # operator met a traceback rather than a reason. Declining is a designed
+    # outcome of this function; crashing is not.
+    try:
+        ref = ctx.resolved_references[element_path]
+    except KeyError:
+        raise ReferenceNotAPerson(
+            "reference-element-absent",
+            "%s is not present in this resource, so there is no reference to key a "
+            "person from. Reference resolution saw: %s"
+            % (element_path, ", ".join(sorted(ctx.resolved_references)) or "(none)"),
+        )
     ev = ref.evidence
 
     if ref.ambiguous or ev.kind == "ambiguous":
@@ -192,12 +205,19 @@ def entity_for_reference(svc, ctx, element_path: str, expected_type: str):
         # UNLESS the identifier system is person-identifying. That is a policy
         # question, so this states the facts and lets the service answer it:
         # ID-R12 keys on the identifier, ID-R14 rejects if it is not allowlisted.
-        # A logical reference carries no address and no parsed target type, so
-        # the element's declared person types are all there is to go on. ID-R12
-        # keys on the identifier alone, so resource_type is not a key input
-        # here -- it only decides whether the reference may denote a person.
-        _key, _legal, person_types = _target_rule(svc, element_path)
-        logical_type = ev.target_resource_type or expected_type
+        # DR-025. This branch used to substitute expected_type and ignore
+        # Reference.type, so the DR-022 defect survived here in full: a
+        # subject written {"type": "Device", "identifier": {...}} was accepted
+        # and returned the person that identifier names, while the same claim
+        # written "Device/123" was refused. The two spellings are the same
+        # assertion and must get the same answer.
+        #
+        # Reference.type is the only statement a logical reference makes about
+        # what it points at. If it is absent there is nothing to check, and
+        # defaulting to the expected type is exactly how this went wrong
+        # twice, so it is refused instead.
+        logical_type, person_types = _person_target_type(
+            svc, element_path, ev.target_resource_type, expected_type, ev.raw_reference)
         evidence = ReferenceEvidence(
             evidence_id=element_path,
             kind=ev.kind,

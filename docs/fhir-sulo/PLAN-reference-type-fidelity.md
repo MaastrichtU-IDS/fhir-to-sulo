@@ -2,7 +2,7 @@
 
 **Opened** 2026-11-30 · **Branch** `integration/gate0-1` · **Base commit** `982068b`
 **Trigger** Third adversarial review pass on PR #1 (findings F1 HIGH, F2 MEDIUM).
-**Status** Gates R0–R4 PASSED · R5 in progress
+**Status** Gates R0–R4 PASSED · **R5.6 found an eighth false merge inside the fix; see Gate R6**
 
 This plan is written to be falsifiable. Every gate below states a command and an
 expected output. A gate that cannot be mechanised says `MANUAL` and names who
@@ -158,3 +158,41 @@ correctness.
 
 Gate 5. Enabling a real-world identifier system. Clinical sign-off on
 `pilot-provisional` bindings. All three remain the reviewer's.
+
+
+---
+
+# Gate R6 — the eighth, found by R5.6 inside the fix for the seventh
+
+R5.6 required an independent pass against the fixed HEAD, on the reasoning that every prior
+pass found defects *after* the previous pass's findings were closed. It did so again.
+
+**DR-025.** `2b56915` fixed the literal-reference path and left the logical one carrying the
+whole defect: `Reference.type` was parsed into a note and never consulted, and the branch
+called `_target_rule` but never `_person_target_type`, so neither ID-R5 nor ID-R15 ran.
+`{"type": "Device", "identifier": {BSN, "900001"}}` returned a human's national person number
+while `"Device/123"` was refused — the same assertion, opposite answers.
+
+| Criterion | Expected | Result |
+|---|---|---|
+| R6.1 | the two spellings of one claim agree | ✅ property asserted, not the instance |
+| R6.2 | a logical reference with no `Reference.type` is refused, not defaulted | ✅ `reference-target-type-unparsed` |
+| R6.3 | full fault injection (**both** halves of the fix) | ✅ 4 of the 4 new tests red |
+| R6.4 | the reviewed table has contract tests | ✅ 7, incl. every resolved element has an entry |
+| R6.5 | the two traceback escapes become refusals | ✅ `reference-element-absent`; `PolicyInconsistent` → REJECTED |
+| R6.6 | F2 recorded, not decided | ✅ **R14** raised; keying unchanged; the drop is now noted and pinned |
+| R6.7 | `pytest tests -q` | ✅ **1095 passed** |
+| R6.8 | builders `--check` | ✅ all ok — still zero re-key |
+
+**Two method notes, both the kind that has produced false clean results here before.**
+
+An injection reverting only `services.py` turned 2 of 4 tests red; the resolver half of the fix
+was still in place and the identity service's own ID-R5 then fired. Reverting both halves — the
+true `2b56915` behaviour — turned all 4 red. *An injection that reverts part of a fix measures
+the part it reverted.*
+
+`tools/gate-check.py`'s `check_mock_services` runs the whole pytest suite against the **working
+tree**. Gate-check runs launched in the background while fault injections were being applied
+reported `Gate 1 BLOCKED` and `Gates passing: 1 of 5`. That was the harness observing my own
+injections, not a regression. *A gate-check is only meaningful on a quiescent tree* — it is
+re-run below with nothing else touching the repo.

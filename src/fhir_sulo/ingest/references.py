@@ -143,14 +143,39 @@ class ReferenceResolver:
                     # to decide identity (R8b).
                     identifier_system=ident.get("system"),
                     identifier_value=ident.get("value"),
+                    # DR-025. Reference.type is the ONLY statement of what a
+                    # logical reference points at. It was parsed into
+                    # declared_type and used in a note only, so the identity
+                    # bridge had nothing to check and substituted the expected
+                    # type -- the DR-022 defect, on the sibling path.
+                    target_resource_type=declared_type,
                     notes=_note("no Reference.reference; only a business identifier",
-                                "the identity service may match on this, the renderer may not"),
+                                "the identity service may match on this, the renderer may not",
+                                ("Reference.type is absent, so what this points at is "
+                                 "unstated" if not declared_type else
+                                 "Reference.type says %s" % declared_type)),
                 ))
             return ResolvedReference(evidence=ReferenceEvidence(
                 kind="unresolvable", raw_reference="", resolved_target=None,
                 source_element=source_element,
                 notes=("Reference has neither reference nor identifier",),
             ))
+
+        # DR-025 / R14. Reference.reference and Reference.identifier are both
+        # legal together, and that is the ordinary shape of a cross-org
+        # reference. Only the address is used for keying, so the carried
+        # identifier -- which may be the national person number that would
+        # reunify this record with another source's -- is dropped. Whether the
+        # address should win over a carried person identifier is a REVIEWED
+        # decision (R14, open), not something to settle by silence. It is
+        # recorded here so the audit trail shows what was available.
+        carried = ref.get("identifier") if isinstance(ref.get("identifier"), dict) else None
+        carried_note = ""
+        if carried and (carried.get("system") or carried.get("value")):
+            carried_note = (
+                "reference carries BOTH an address and a business identifier "
+                "(%s|%s); only the address is used for keying -- see review item R14"
+                % (carried.get("system"), carried.get("value")))
 
         text = str(literal)
 
@@ -170,6 +195,7 @@ class ReferenceResolver:
                     target_resource_type=ttype,
                     target_resource_id=cid,
                     notes=_note(
+                        carried_note,
                         f"contained {ttype} with id {cid!r}",
                         "a contained resource has no existence outside this resource; "
                         "cross-resource merging is an identity-policy decision",
@@ -210,7 +236,7 @@ class ReferenceResolver:
                     f"source's {self._base()!r}; cross-server identity is an "
                     f"identity-policy decision",
                     f"version {m.group('version')}" if m.group("version") else "",
-                    _type_note(expected_type, m.group("type")),
+                    _type_note(expected_type, m.group("type")), carried_note,
                     _declared_type_note(declared_type, m.group("type")),
                 ),
             ))
@@ -230,7 +256,7 @@ class ReferenceResolver:
                     f"relative reference resolved against the source's server base "
                     f"{self._base()!r}",
                     f"version {m.group('version')}" if m.group("version") else "",
-                    _type_note(expected_type, m.group("type")),
+                    _type_note(expected_type, m.group("type")), carried_note,
                     _declared_type_note(declared_type, m.group("type")),
                 ),
             ))
