@@ -97,3 +97,45 @@ A fault injection reverting only `services.py` caught 2 of the 4 new tests, beca
 resolver half of the fix was still in place and the identity service's own ID-R5 then fired.
 Reverting **both** halves — the true `2b56915` behaviour — turned all 4 red. An injection that
 reverts part of a fix measures the part it reverted, not the fix.
+
+
+## The one command the PR tells a reviewer to run exited 1
+
+`make verify-clean-clone` is the reproduction instruction in the PR description and in
+`GATE-0-4-SUMMARY.md`. Run as part of this plan's Gate R5.4, it **failed at step 5/5**:
+
+```
+== 5/5  end to end: FHIR JSON -> maps -> store ==
+policy declares reference_scope.deployment_mode = 'multi-source', so --source-scope is
+required ... (DR-014)
+make: *** [verify-clean-clone] Error 1
+```
+
+DR-021 made the *operator path* refuse to run without `--source-scope`.
+`tools/verify-clean-clone.sh` **is** the operator path and was still invoking the pre-DR-021
+command line. Neither pytest nor `gate-check.py` runs that script, so the break sat behind a
+published claim of `== clean clone verified ==`. Both commands in `OPERATOR-GUIDE.md`'s
+"normal path" section were unrunnable for the same reason — the page whose purpose is telling
+an operator how to run this.
+
+This is the DR-021 pattern one level up: there, a flag that could not be used; here, the
+verification target that could not run, and the guide that could not be followed.
+
+`tests/contracts/test_documented_commands_run.py` now extracts every `pipeline.cli` invocation
+from the script and the guide and hands it to the **real** parser and the **real** policy gate.
+The scope in the script is read from `PILOT_SOURCE_SCOPE_ID` rather than typed, so it cannot
+drift from the policy.
+
+### Two defects in that guard, caught by injecting into it
+
+**It stubbed the thing it was testing.** The first version patched `cli._run_files` — which is
+where the multi-source policy gate lives — so it passed with `--source-scope` deleted. It now
+stubs `Pipeline.for_family`, letting the gate run. Fixed only because the plan requires a
+fault injection on every new guard; the guard's own output was a confident two green dots.
+
+**It wrote into the working tree.** The guide's commands use relative paths, so the first
+version left a real `batch.jsonl` and `store/` in the repo. Output flags are now redirected to
+a scratch directory.
+
+Both are the same failure as the one being recorded: a check that looks like it is watching
+something and is not.

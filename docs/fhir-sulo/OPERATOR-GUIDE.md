@@ -102,6 +102,7 @@ writes the manifest:
 ```sh
 PYTHONPATH=src python3 -m fhir_sulo.pipeline.cli batch \
     --family bp --quality-mode per-observation \
+    --source-scope fhir-sulo-fixtures-r4 \
     --out batch.jsonl \
     fixtures/r4/bp/bp-two-panels/bp-1.json fixtures/r4/bp/bp-two-panels/bp-2.json
 ```
@@ -110,12 +111,22 @@ PYTHONPATH=src python3 -m fhir_sulo.pipeline.cli batch \
 policy default rejects every quality-identity request, so a run must name the answer it used.
 `--family` is one of `egfr`, `bp`, `encounter`.
 
+`--source-scope` is **required** too, and names the healthcare system the records came from.
+The policy declares `reference_scope.deployment_mode = multi-source`, so the operator path
+refuses to default it: without it every source keys alike and two hospitals that each hold
+`Patient/123` become one person (DR-014). `fhir-sulo-fixtures-r4` is the id these shipped
+fixtures were produced under; real data uses its own. Both commands above were missing this
+flag and could not run as written until 2026-11-30 (DR-025), which is why
+`tests/contracts/test_documented_commands_run.py` now hands every command on this page to the
+real parser and the real policy gate.
+
 `--load DIR` goes straight on to load it, writing `state.json`, `provenance.nq` and `graph.nt`
 into that directory — equivalent to the `batch` command followed by §4's `store.cli load`:
 
 ```sh
 PYTHONPATH=src python3 -m fhir_sulo.pipeline.cli batch \
     --family bp --quality-mode per-observation \
+    --source-scope fhir-sulo-fixtures-r4 \
     --out batch.jsonl --load store/ \
     fixtures/r4/bp/bp-two-panels/bp-*.json
 ```

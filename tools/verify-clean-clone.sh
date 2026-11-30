@@ -45,8 +45,17 @@ make lint-schemas
 echo
 echo "== 5/5  end to end: FHIR JSON -> maps -> store =="
 STORE="$DEST/_verify-store"
+# DR-025. The identity policy declares deployment_mode = multi-source, so the
+# OPERATOR path refuses to run without --source-scope (DR-014: without it every
+# source keys alike and two hospitals' Patient/123 become one person). This
+# script IS the operator path, and it was still invoking the pre-DR-021 command
+# line -- so the one command the PR tells a reviewer to run exited 1. The scope
+# is read from the pinned constant rather than typed, so it cannot drift.
+PILOT_SCOPE="$(PYTHONPATH=src .venv/bin/python -c \
+  'from fhir_sulo.contracts import PILOT_SOURCE_SCOPE_ID; print(PILOT_SOURCE_SCOPE_ID)')"
 PYTHONPATH=src .venv/bin/python -m fhir_sulo.pipeline.cli batch \
   --family egfr --quality-mode per-observation \
+  --source-scope "$PILOT_SCOPE" \
   --out "$DEST/_verify-batch.jsonl" --load "$STORE" \
   fixtures/r4/egfr/egfr-baseline/egfr-456.json >/dev/null
 PYTHONPATH=src .venv/bin/python -m fhir_sulo.store.cli inspect \
