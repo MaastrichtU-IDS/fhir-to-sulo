@@ -14,7 +14,7 @@ from . import jsonio
 from .eligibility import EligibilityEvaluator
 from .fhir_rdf import FhirRdfRenderer
 from .identity_port import IdentityService, RefusingIdentityService, SubjectContext
-from .manifest import Manifest, default_manifest
+from .manifest import Manifest, ManifestError, default_manifest
 from .ntriples import serialize
 from ..contracts import PILOT_SOURCE_SCOPE_ID
 from .profile_conformance import check_declared_profiles, enforceable_profiles
@@ -74,14 +74,40 @@ def ingest_resource(resource: Dict[str, Any], json_text: Optional[str] = None,
             f"{m.supported_resource_types()}"
         )
 
+    version_id = str(resource.get("meta", {}).get("versionId") or "")
+    # DR-020. The resource's address at the source it came FROM, not at the
+    # pinned manifest's server. Two hospitals both produced
+    # https://fhir.example/Observation/1 for their own Observation/1, so the
+    # recorded canonical URL was wrong for every source but the pinned one.
+    canonical_url = (fhir_base_url or m.server_base) + rtype + "/" + str(resource["id"])
+    declared = tuple(str(p) for p in (resource.get("meta", {}).get("profile") or ()))
+
     # DR-021. The SAME base the canonical URL is built from. These used to
     # disagree whenever fhir_base_url was set: the graph's root IRI came from
     # the pinned manifest while canonical_url came from the source, so the
     # engine was handed a focus node that was not in the graph and every
     # resource failed source validation. The flag was unusable.
-    rendered = FhirRdfRenderer(m).render(resource, base=fhir_base_url)
+    #
+    # DR-026. The renderer refuses an element outside the pinned table rather
+    # than dropping its content, and that is right -- it is why a resource
+    # carrying Observation.focus never silently attached a fetal measurement
+    # to the mother. But the refusal used to leave here as ManifestError, and
+    # run_file calls this outside any handler, so ONE conformant resource
+    # aborted a whole batch: the resources already mapped were discarded, the
+    # ones after it were never attempted, and no batch file was written.
+    #
+    # It is now the same kind of refusal as every other one in this pipeline:
+    # REJECTED, with a reason naming the element, carrying the facts its graph
+    # key needs so the refusal reaches the batch line and the audit trail.
+    # Nothing is dropped silently and no target graph is produced, which is
+    # the whole of what the Source fidelity row asks.
+    try:
+        rendered = FhirRdfRenderer(m).render(resource, base=fhir_base_url)
+    except ManifestError as exc:
+        return _unrenderable(
+            m, resource, json_text, canonical_url, version_id, declared,
+            source_scope_id, fhir_base_url, str(exc))
 
-    declared = tuple(str(p) for p in (resource.get("meta", {}).get("profile") or ()))
     known = set(m.known_profiles(rtype))
     # R9a. This used to be `manifest_validated | (declared & known)`, so a
     # resource could DECLARE vitalsigns and be reported as validated with
@@ -118,12 +144,6 @@ def ingest_resource(resource: Dict[str, Any], json_text: Optional[str] = None,
         },
     )
 
-    version_id = str(resource.get("meta", {}).get("versionId") or "")
-    # DR-020. The resource's address at the source it came FROM, not at the
-    # pinned manifest's server. Two hospitals both produced
-    # https://fhir.example/Observation/1 for their own Observation/1, so the
-    # recorded canonical URL was wrong for every source but the pinned one.
-    canonical_url = (fhir_base_url or m.server_base) + rtype + "/" + str(resource["id"])
     subject_ctx = SubjectContext(
         # DR-024. The base this resource actually came from, not the pinned
         # manifest's. DR-020 fixed canonical_url one line above and left this
@@ -173,3 +193,47 @@ def ingest_resource(resource: Dict[str, Any], json_text: Optional[str] = None,
 def _reference_paths(resolver: ReferenceResolver, resource: Dict[str, Any]):
     rtype = resource["resourceType"]
     return [path for path, _ in resolver._find_references(resource, rtype, rtype)]
+
+
+def _unrenderable(m: Manifest, resource: Dict[str, Any], json_text: str,
+                  canonical_url: str, version_id: str, declared: Tuple[str, ...],
+                  source_scope_id: str, fhir_base_url: Optional[str],
+                  detail: str) -> SourceContext:
+    """DR-026. A resource the pinned renderer cannot render faithfully.
+
+    It carries every fact the graph key is a function of -- digest, address,
+    version, scope, renderer -- because a refusal that cannot be keyed cannot
+    be written to a batch line, and a refusal nobody can see is the silent
+    drop this pipeline exists to prevent.
+
+    What it deliberately does NOT carry: ``rdf_graph``, ``resolved_references``
+    and ``validated_profiles``. Reference resolution and eligibility both walk
+    the resource through the same element table that just refused it, so
+    running them would either fail again or report on a reading of the
+    resource that was never established. Nothing is asserted about a resource
+    whose source fidelity could not be shown.
+
+    ``validated_profiles=()`` is load-bearing: a resource that did not render
+    has had no profile checked, and DR-023 is the record of what it costs to
+    report a profile as validated on any ground other than having checked it.
+    """
+    return SourceContext(
+        fhir_release=m.fhir_release,
+        canonical_url=canonical_url,
+        version_id=version_id,
+        declared_profiles=declared,
+        validated_profiles=(),
+        source_json_digest=jsonio.digest(json_text),
+        rdf_graph="",
+        rdf_content_type=m.data["renderer"]["canonical_media_type"],
+        source_status=str(resource.get("status", "")),
+        resolved_references={},
+        terminology_snapshot=m.terminology_snapshot,
+        source_scope_id=source_scope_id,
+        fhir_base_url=fhir_base_url or m.server_base,
+        eligibility=EligibilityOutcome.REJECTED,
+        eligibility_reason="unrenderable-source: %s" % detail,
+        renderer_id=m.renderer_id,
+        notes=("the pinned renderer refused this resource, so no target graph "
+               "was produced and no profile was checked: %s" % detail,),
+    )

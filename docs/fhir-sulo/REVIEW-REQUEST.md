@@ -1,6 +1,6 @@
 # Consolidated review request — clinical and ontology interpretations
 
-**Status:** OPEN — 12 of 14 items have a reviewer answer; **R13 and R14 are newly raised and unanswered**.
+**Status:** OPEN — 12 of 15 items have a reviewer answer; **R13, R14 and R15 are raised and unanswered**.
 The request is **not closed**.
 Answered is not signed off: every terminology and vocabulary binding is still
 `pilot-provisional`, nothing is `approved`, and `clinically_signed_off_statuses` is empty of
@@ -9,7 +9,7 @@ for revisiting against other ULOs, **R8b**'s rule is built and demonstrated but 
 identifier system is enabled yet, and **R9a** enforces a declared subset of `vitalsigns`. None
 of these blocks a gate.
 **Answered:** R1 · R2 · R3 · R4 · R5 · R6 · R7 · R8 · R9 · R10 · R11 · R12.
-**Open:** R13 (DR-022) — refusing a conformant reference that names no human · R14 (DR-025) — address versus carried person identifier. Both raised 2026-11-30.
+**Open:** R13 (DR-022) — refusing a conformant reference that names no human · R14 (DR-025) — address versus carried person identifier · R15 (DR-026) — ten conformant R4 elements the pilot cannot render. R13/R14 raised 2026-11-30, R15 raised 2026-12-01.
 **2 of 14 unanswered.** R12 answered 2026-10-03 (DR-013). R3 is answered bar two residues; R7 is signed off; R8 is fully answered (DR-010 OntoClean, DR-011 identifier keying); R9 is answered and applied (DR-012). R5b closed with nothing to implement; **R5c withdrawn** — its premise was false.
 R1's namespace `https://w3id.org/ontostart/fhir2sulo/` is applied; R4, R6 and R11 are being
 applied to the maps and shapes.
@@ -838,6 +838,46 @@ disagreement between them as an ambiguity to refuse rather than resolve.
 identifier is now **recorded in the evidence notes** instead of vanishing, because settling
 this by silence is how it went unnoticed. `tests/contracts/ingest/test_carried_identifier_is_not_silent.py`
 pins both halves: the note is present, and keying has *not* moved.
+
+---
+
+## R15 — Ten conformant R4 elements the pilot cannot render: which to pin, and what each means?  🔶 OPEN
+
+**Raised 2026-12-01 by the fifth adversarial pass on `2d6b5a1`. See
+[DR-026](decisions/DR-026-a-refusal-that-aborted-the-batch-and-a-handler-that-could-not-run.md).
+OPEN and not answered by me.**
+
+The pinned element table covers 35 `Observation` elements. Ten conformant R4 elements are
+outside it, and a resource carrying any of them cannot be rendered, so no graph is produced:
+
+| element | why it matters |
+| --- | --- |
+| `focus` | part of the Normative resource. The spec's own case is *"fetus observations in a mother's record"* |
+| `valueInteger`, `valueRange`, `valueRatio`, `valueSampledData` | ordinary shapes for a lab result |
+| `effectiveTiming`, `valueDateTime`, `valuePeriod`, `valueTime`, `valueBoolean` | |
+
+**What has been fixed is the failure mode only.** These used to abort the entire batch with a
+traceback, discarding resources already mapped and writing no output file. They are now
+`REJECTED` with the element named, in the batch line and the audit trail, and the rest of the
+run completes. Nothing is dropped silently and no graph is asserted.
+
+**What is not decided is which of them to support**, because each is a clinical and ontological
+question, not a parsing one:
+
+- **R15a.** `valueRange` and `valueRatio` as SULO SOLID quantities. A range is not a magnitude;
+  "eGFR between 50 and 60" is a different claim from "eGFR is 55" and may need a different
+  quality pattern rather than a different value slot.
+- **R15b.** `focus`. When an observation's focus differs from its subject, should the pilot
+  **refuse** it (the measurement is not about the patient of record) or **map it to the
+  focus**? The fetus case suggests these are clinically distinct and not interchangeable, and
+  getting it wrong is the DR-022 error with a different cause.
+- **R15c.** Whether pinning more of the table is in scope for this pilot at all, or whether the
+  right answer is that the pilot declares a narrow element set and refuses the rest — which is
+  what it now does, visibly.
+
+Note for the Gate 4 benchmark: "10,000 resources in 235s" was measured on generated fixtures
+that by construction use only pinned elements. A real feed containing one `valueRange`
+observation would, before this fix, have produced no output at all.
 
 ---
 

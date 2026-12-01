@@ -267,7 +267,13 @@ class Pipeline:
                 source=context, family=self.family.name,
                 transform=_ineligible(TransformStatus.REJECTED, reason,
                                       **identity_keys),
-                ntriples=(), notes=(reason,))
+                # DR-026. This read `ntriples=(), notes=(reason,)`. `ntriples`
+                # is a PROPERTY of PipelineOutcome, not a field, so the handler
+                # raised TypeError the first time it ran -- it replaced one
+                # traceback with a less informative one. `inputs` was missing
+                # too, so even constructed it would have made batch_entry raise
+                # "outcome carries no RunInputs". No test executed it.
+                notes=(reason,), inputs=inputs)
         except ReferenceNotAPerson as exc:
             # Not an error: the identity service declining is a designed
             # outcome, and inventing a subject to get a graph would be the
