@@ -1,15 +1,17 @@
 # Consolidated review request — clinical and ontology interpretations
 
-**Status:** OPEN — 12 of 15 items have a reviewer answer; **R13, R14 and R15 are raised and unanswered**.
+**Status:** OPEN — 13 of 15 items have a reviewer answer; **R14 and R15 are raised and unanswered**.
 The request is **not closed**.
 Answered is not signed off: every terminology and vocabulary binding is still
-`pilot-provisional`, nothing is `approved`, and `clinically_signed_off_statuses` is empty of
-members. Three answers also carry live residues — **R2** is explicitly provisional and flagged
+`pilot-provisional` and `clinically_signed_off_statuses` is empty of members. The one table that
+is now `approved` is `reference_target_interpretation`, on R13's answer of 2026-12-02 — that is
+a ruling on which conformant references are refused, **not** clinical sign-off on any binding. Three answers also carry live residues — **R2** is explicitly provisional and flagged
 for revisiting against other ULOs, **R8b**'s rule is built and demonstrated but no *real-world*
 identifier system is enabled yet, and **R9a** enforces a declared subset of `vitalsigns`. None
 of these blocks a gate.
-**Answered:** R1 · R2 · R3 · R4 · R5 · R6 · R7 · R8 · R9 · R10 · R11 · R12.
-**Open:** R13 (DR-022) — refusing a conformant reference that names no human · R14 (DR-025) — address versus carried person identifier · R15 (DR-026) — ten conformant R4 elements the pilot cannot render. R13/R14 raised 2026-11-30, R15 raised 2026-12-01.
+**Answered:** R1 · R2 · R3 · R4 · R5 · R6 · R7 · R8 · R9 · R10 · R11 · R12 · **R13**.
+**Open:** R14 (DR-025) — address versus carried person identifier · R15 (DR-026) — ten conformant R4 elements the pilot cannot render. R14 raised 2026-11-30, R15 raised 2026-12-01.
+**R13 answered 2026-12-02** (option A, with the R13a split): see [DR-029](decisions/DR-029-a-role-is-not-a-person-but-it-names-one.md).
 **2 of 14 unanswered.** R12 answered 2026-10-03 (DR-013). R3 is answered bar two residues; R7 is signed off; R8 is fully answered (DR-010 OntoClean, DR-011 identifier keying); R9 is answered and applied (DR-012). R5b closed with nothing to implement; **R5c withdrawn** — its premise was false.
 R1's namespace `https://w3id.org/ontostart/fhir2sulo/` is applied; R4, R6 and R11 are being
 applied to the maps and shapes.
@@ -755,11 +757,12 @@ must appear in what a `RunRecord` carries.
 
 ---
 
-## R13 — A conformant reference that names no human: refuse, or something else?  🔶 OPEN
+## R13 — A conformant reference that names no human: refuse, or something else?  ✅ ANSWERED
 
 **Raised 2026-11-30 by the third adversarial review of PR #1. See
 [DR-022](decisions/DR-022-a-reference-keyed-on-the-type-it-was-expected-to-have.md).
-This item is OPEN and is NOT answered by me.**
+ANSWERED by the reviewer on 2026-12-02: option A, plus the R13a split. See
+[DR-029](decisions/DR-029-a-role-is-not-a-person-but-it-names-one.md).**
 
 The pipeline used to key a reference on the type it was *expected* to point at, so
 `Observation.subject` → `Device/123` minted `Patient/123`'s person and, with an index loaded,
@@ -788,20 +791,40 @@ observation is in scope for this pilot.
 
 I have implemented **A** because it is the conservative reading — it declines to assert rather
 than asserting something unverified — and because ID-R5 and the new ID-R15 already state it.
-**It is not approved.** It changes the outcome for input that is valid FHIR, which is exactly
-the kind of change this list exists for.
+
+> **Answered 2026-12-02: A.** The reviewer took option A. B was declined because a graph with a
+> device where a person belongs is wrong in a way no downstream consumer can detect; C because a
+> case-by-case rule is not a rule, it is a place for a later run to differ from this one. The
+> behaviour does not change — it was already A — but it is now a ruling on the record rather than
+> an implementation detail nobody had ruled on, and the
+> `reference_target_interpretation` table moves from `pilot-provisional` to `approved`.
+>
+> This answer covers **which conformant references are refused**. It does not move any
+> terminology or vocabulary binding off `pilot-provisional`, and
+> `clinically_signed_off_statuses` is still empty — that is a separate sign-off.
 
 Two sub-questions travel with it:
 
-- **R13a.** `PractitionerRole` is treated as **not** person-denoting: it is a role resource and
-  the human sits behind its `.practitioner` reference, which this pilot does not dereference.
-  Minting a person from it would repeat the error R8a corrected. Confirm, or ask for the
-  dereference.
-- **R13b.** `RelatedPerson` **is** treated as person-denoting in the participant slot, which is
-  what repairs the under-merge in DR-022. A RelatedPerson is a human; whether one should be
-  reunified with a Patient record by a shared BSN is the R8b question again, now reachable.
+- **R13a.** ✅ **Answered 2026-12-02: confirmed, and the reason code is split.**
+  `PractitionerRole` stays **not** person-denoting — the human sits behind its `.practitioner`
+  reference, which this pilot does not dereference, and minting a person from the role resource
+  would repeat the error R8a corrected. The dereference was not requested.
 
-Every entry in the new `reference_target_interpretation` table is `pilot-provisional`.
+  What changed is what the operator is told. ID-R15's text says *"only Patient denote a human, so
+  there is no person to mint"*. Against a `PractitionerRole` that is **false**: a human is there
+  and we chose not to follow the hop. An operator reading `target-is-not-a-person` about a
+  conformant `PractitionerRole` would reasonably go hunting for a defect in a source that has
+  none. New rule **ID-R16 `person-behind-an-undereferenced-role`** splits it out. The refusal is
+  identical; only the stated reason moved, and it now names the limit as *ours*.
+- **R13b.** ✅ **Answered 2026-12-02: unchanged.** `RelatedPerson` **is** person-denoting in the
+  participant slot, which is what repairs the under-merge in DR-022. A RelatedPerson is a human;
+  whether one should be reunified with a Patient record by a shared BSN is the R8b question
+  again, and reunification stays **off** — no real-world identifier system is enabled.
+
+Every entry in the `reference_target_interpretation` table is now `approved`, carrying
+`reviewer_item` recording which item was answered and when. The contract test that used to assert
+*nothing* in the table was approved (because R13 was open) now asserts that nothing is approved
+**without a recorded reviewer answer behind it** — the guard is re-pointed, not removed.
 
 ---
 

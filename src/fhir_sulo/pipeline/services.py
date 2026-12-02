@@ -116,6 +116,12 @@ def _target_rule(svc, element_path: str):
     interpretation and carries a review status, because
     ``Observation.subject`` -> ``Group`` is perfectly conformant FHIR with no
     human in it.
+
+    R13a. A third list, ``person_behind_an_undereferenced_role``, splits the
+    second question in two. ``Group``, ``Device`` and ``Location`` are not
+    person-denoting because no human is there. ``PractitionerRole`` is not
+    person-denoting because the human is one dereference away and this pilot
+    does not take it. Both refuse; only the first is a fact about the data.
     """
     table = (svc.policy.identity.get("reference_target_interpretation") or {})
     key = _ELEMENT_INDEX.sub("", element_path)
@@ -128,12 +134,17 @@ def _target_rule(svc, element_path: str):
             "which of them denote a person. Defaulting to the expected type is what let "
             "Observation.subject -> Device/123 mint Patient/123 (DR-022)." % key,
         )
-    return key, tuple(rule.get("fhir_r4_targets") or ()), tuple(rule.get("person_denoting") or ())
+    return (
+        key,
+        tuple(rule.get("fhir_r4_targets") or ()),
+        tuple(rule.get("person_denoting") or ()),
+        tuple(rule.get("person_behind_an_undereferenced_role") or ()),
+    )
 
 
 def _person_target_type(svc, element_path: str, actual: str, expected_type: str, raw: str):
     """Check the type the reference ACTUALLY points at. Never substitute."""
-    key, legal, person = _target_rule(svc, element_path)
+    key, legal, person, behind_a_role = _target_rule(svc, element_path)
     if expected_type not in person:
         # The caller and the reviewed table disagree about what this element is
         # for. That is a defect in one of them, not something to paper over.
@@ -154,6 +165,24 @@ def _person_target_type(svc, element_path: str, actual: str, expected_type: str,
             "ID-R5. %s points at a %s (%r), which is not a legal target for that element "
             "in FHIR R4 (%s). This is non-conformant input, not an identity question."
             % (key, actual, raw, " | ".join(legal)),
+        )
+    if actual in behind_a_role:
+        # R13a, answered 2026-12-02. Identical outcome to ID-R15, different
+        # truth claim. ID-R15's text says "only %s denote a human, so there is
+        # no person to mint" -- against a PractitionerRole that is false. The
+        # person exists and is named by PractitionerRole.practitioner; we
+        # decline to follow the hop. An operator told "target-is-not-a-person"
+        # about a PractitionerRole would reasonably go hunting for a defect in
+        # a source that has none. This names the limit, and names it as ours.
+        raise ReferenceNotAPerson(
+            "person-behind-an-undereferenced-role",
+            "ID-R16. %s points at a %s (%r). That is conformant FHIR and a human IS "
+            "reachable -- %s.practitioner names them -- but this pilot does not "
+            "dereference that hop, so no person is minted here. This is a limit of "
+            "this pipeline, not a defect in the source. Minting a person FROM the "
+            "role resource instead would give the role's identity to a human, which "
+            "is the OntoClean error R8a corrected (DR-010)."
+            % (key, actual, raw, actual),
         )
     if actual not in person:
         raise ReferenceNotAPerson(
@@ -238,7 +267,7 @@ def entity_for_reference(svc, ctx, element_path: str, expected_type: str):
 
     if ev.resolved_target is None or ev.kind in ("unresolvable", "identifier-only"):
         # Zero candidates: the identity service's own ID-R2 rejection.
-        _key, _legal, person_types = _target_rule(svc, element_path)
+        _key, _legal, person_types, _behind_a_role = _target_rule(svc, element_path)
         outcome = svc.resolve(IdentityRequest(ev.raw_reference, person_types, ()))
         raise ReferenceNotAPerson(outcome.reason_code, outcome.reason)
 

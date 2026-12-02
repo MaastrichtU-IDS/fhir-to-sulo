@@ -1,6 +1,6 @@
 {
   "policy_id": "identity-policy",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "status": "draft-awaiting-reviewer",
   "owner": "Agent 5 (identity and terminology)",
   "notes": [
@@ -171,10 +171,17 @@
     },
     {
       "rule_id": "ID-R15-target-is-not-a-person",
-      "when": "The reference target's type is legal for the element under reference_target_interpretation but is not in that element's person_denoting list.",
+      "when": "The reference target's type is legal for the element under reference_target_interpretation, is not in that element's person_denoting list, and is not in its person_behind_an_undereferenced_role list.",
       "then": "rejected",
       "reason_code": "target-is-not-a-person",
-      "note": "Conformant FHIR that names no human. Distinct from ID-R5, which is non-conformant input."
+      "note": "Conformant FHIR that names NO human at all -- a Device, a Group, a Location. Distinct from ID-R5, which is non-conformant input, and from ID-R16, where a human is reachable but not reached."
+    },
+    {
+      "rule_id": "ID-R16-person-behind-an-undereferenced-role",
+      "when": "The reference target's type is legal for the element and appears in that element's person_behind_an_undereferenced_role list.",
+      "then": "rejected",
+      "reason_code": "person-behind-an-undereferenced-role",
+      "note": "R13a. Split out of ID-R15 on the reviewer's 2026-12-02 ruling. The OUTCOME is identical -- no person is minted, and that is correct, because minting one from a role resource is the OntoClean error R8a already corrected. What differs is what the operator is told. ID-R15 says there is no human here; for a PractitionerRole that is false. There IS a human, named by PractitionerRole.practitioner, and the reason this pilot does not mint them is that it does not dereference that hop. An operator who reads 'target-is-not-a-person' against a PractitionerRole learns something untrue about their data and may go looking for a defect in the source. This code names the real limit, and names it as OURS."
     }
   ],
   "ambiguity": {
@@ -188,7 +195,8 @@
     "undeclared_entity_kind": "rejected",
     "policy_self_contradiction": "rejected",
     "multiple_person_identifiers": "rejected",
-    "identifier_not_person_identifying": "rejected"
+    "identifier_not_person_identifying": "rejected",
+    "person_behind_an_undereferenced_role": "rejected"
   },
   "lineage": {
     "retain_source_reference_literal": true,
@@ -303,13 +311,16 @@
       "DR-022. Which resource type a reference POINTS AT decides whether it denotes a person, and which person. The pipeline used to pass the type the element was EXPECTED to point at, so Observation.subject -> Device/123 minted Patient/123's person -- and, with an index loaded, gave the device that patient's national person number. ID-R5 could not fire, because the caller set the candidate type from the expected type.",
       "Two separate questions are answered here and they must not be conflated. (1) Is this target type LEGAL for this element in FHIR R4? That is a fact about the specification, not an interpretation; a violation is non-conformant input and is rejected under ID-R5. (2) Does this legal target type denote a PERSON? That is an ontological interpretation and carries a review status, because Observation.subject -> Group and -> Device are perfectly conformant FHIR and yet there is no human to mint.",
       "RelatedPerson is person_denoting and is a legal Encounter.participant.individual target. It was already indexed by PERSON_RESOURCE_TYPES, but the lookup key was only ever Patient or Practitioner, so the entry could never be reached and one human received a second IRI (the under-merge corollary of the same defect).",
-      "PractitionerRole is deliberately NOT person_denoting. It is a role resource: the person is behind its .practitioner reference, which this pilot does not dereference. Minting a person from it would attribute the role's identity to a human -- the OntoClean error R8a already corrected."
+      "PractitionerRole is deliberately NOT person_denoting. It is a role resource: the person is behind its .practitioner reference, which this pilot does not dereference. Minting a person from it would attribute the role's identity to a human -- the OntoClean error R8a already corrected.",
+      "R13, answered 2026-12-02. The reviewer took option A: a conformant reference that names no person is REFUSED, not mapped with a non-person subject and not decided case by case. The pilot already behaved this way; what the ruling changes is that it is now a decision on the record rather than an implementation detail nobody had ruled on. Option B was rejected because a graph with a Device where a person belongs is wrong in a way no downstream consumer can detect, and option C because a case-by-case rule is not a rule -- it is a place for a later run to differ from this one.",
+      "R13a, answered 2026-12-02. NOT every non-person target is non-person in the same way, and ID-R15 used to say they were. A Device, a Group and a Location name no human. A PractitionerRole names one and we decline to follow the hop. Both refuse; only one of them is a fact about the data. ID-R16 splits the second out so the audit trail stops telling operators something false about their own records."
     ],
-    "status": "pilot-provisional",
-    "reviewer_item": "R13, OPEN",
+    "status": "approved",
+    "reviewer_item": "R13 and R13a, answered 2026-12-02 (option A, plus the ID-R16 split). R13b stands as previously answered: RelatedPerson IS person-denoting, and reunification stays off under R8b.",
     "defaults": {
       "target_type_not_legal_for_element": "rejected",
       "target_type_legal_but_not_person_denoting": "no-person",
+      "target_type_is_a_role_this_pilot_does_not_dereference": "no-person",
       "element_not_in_this_table": "rejected",
       "target_type_unparsed": "rejected"
     },
@@ -324,7 +335,7 @@
         "person_denoting": [
           "Patient"
         ],
-        "status": "pilot-provisional",
+        "status": "approved",
         "note": "R4 Observation.subject targets Patient|Group|Device|Location. Only Patient is a human."
       },
       "Encounter.subject": {
@@ -335,7 +346,7 @@
         "person_denoting": [
           "Patient"
         ],
-        "status": "pilot-provisional",
+        "status": "approved",
         "note": "R4 Encounter.subject targets Patient|Group."
       },
       "Encounter.participant.individual": {
@@ -348,8 +359,11 @@
           "Practitioner",
           "RelatedPerson"
         ],
-        "status": "pilot-provisional",
-        "note": "R4 targets Practitioner|PractitionerRole|RelatedPerson. PractitionerRole is a role, not a human; the person sits behind its .practitioner reference and this pilot does not dereference it."
+        "person_behind_an_undereferenced_role": [
+          "PractitionerRole"
+        ],
+        "status": "approved",
+        "note": "R4 targets Practitioner|PractitionerRole|RelatedPerson. PractitionerRole is a role, not a human; the person sits behind its .practitioner reference and this pilot does not dereference it. That is why it is listed under person_behind_an_undereferenced_role and refused as ID-R16 rather than ID-R15: the refusal is identical, the stated reason is not."
       }
     }
   }

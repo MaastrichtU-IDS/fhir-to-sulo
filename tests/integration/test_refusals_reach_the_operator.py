@@ -50,6 +50,7 @@ from fhir_sulo.pipeline.compose import Pipeline  # noqa: E402
 
 SCOPE = "fhir-sulo-fixtures-r4"
 BASELINE = REPO / "fixtures/r4/egfr/egfr-baseline/egfr-456.json"
+ENC_BASELINE = REPO / "fixtures/r4/encounter/enc-baseline/enc-9.json"
 
 
 def requires_docker(test):
@@ -63,14 +64,14 @@ def requires_docker(test):
 _PIPELINE = {}
 
 
-def pipeline() -> Pipeline:
-    if "p" not in _PIPELINE:
+def pipeline(family: str = "egfr") -> Pipeline:
+    if family not in _PIPELINE:
         image = EngineImage()
         image.ensure_built()
-        _PIPELINE["p"] = Pipeline.for_family(
-            "egfr", REPO, engine=image, quality_mode="per-observation",
+        _PIPELINE[family] = Pipeline.for_family(
+            family, REPO, engine=image, quality_mode="per-observation",
             source_scope_id=SCOPE)
-    return _PIPELINE["p"]
+    return _PIPELINE[family]
 
 
 def _with_subject(tmp: Path, reference: str) -> Path:
@@ -154,3 +155,66 @@ class TheAmbiguousFixturesDoNotCoverThatHandler(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _with_individual(tmp: Path, reference: str) -> Path:
+    with open(ENC_BASELINE, "r", encoding="utf-8") as fh:
+        resource = jsonio.loads(fh.read())
+    resource["id"] = "probe-" + reference.split("/")[0].lower()
+    resource["participant"][0]["individual"] = {"reference": reference}
+    path = tmp / (resource["id"] + ".json")
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(jsonio.dumps(resource))
+    return path
+
+
+@requires_docker
+class ARoleRefusalReachesTheOperatorSayingWhy(unittest.TestCase):
+    """R13a, answered 2026-12-02, through the real pipeline.
+
+    The refusal was already correct; its stated reason was not. ID-R15 told an
+    operator "there is no person to mint" about a ``PractitionerRole``, which
+    names a person by construction. Splitting it to ID-R16 is only worth doing
+    if the new text actually reaches the operator and the batch line, so that
+    is what is checked here rather than the raise site.
+    """
+
+    def test_a_practitioner_role_participant_is_source_only(self):
+        """Option A, unchanged: refused, no target graph."""
+        with tempfile.TemporaryDirectory() as d:
+            outcome = pipeline("encounter").run_file(
+                _with_individual(Path(d), "PractitionerRole/pr1"))
+        self.assertIs(outcome.transform.status, TransformStatus.SOURCE_ONLY)
+        self.assertEqual(outcome.ntriples, ())
+
+    def test_the_note_names_id_r16_and_the_hop_not_taken(self):
+        with tempfile.TemporaryDirectory() as d:
+            outcome = pipeline("encounter").run_file(
+                _with_individual(Path(d), "PractitionerRole/pr1"))
+        self.assertTrue(outcome.notes)
+        note = outcome.notes[0]
+        self.assertIn("ID-R16", note)
+        self.assertIn("PractitionerRole.practitioner", note)
+        self.assertNotIn("ID-R15", note)
+
+    def test_the_batch_line_carries_the_new_reason_code(self):
+        """An operator triaging a batch sorts on reason_code. If the split
+        stopped at the exception it would not have been worth making."""
+        from fhir_sulo.pipeline.cli import batch_entry
+
+        with tempfile.TemporaryDirectory() as d:
+            outcome = pipeline("encounter").run_file(
+                _with_individual(Path(d), "PractitionerRole/pr1"))
+        entry = batch_entry(outcome)
+        self.assertEqual(entry["status"], "source-only")
+        self.assertIn("person-behind-an-undereferenced-role", entry["reason"])
+        self.assertNotIn("target-is-not-a-person", entry["reason"])
+
+    def test_a_practitioner_participant_still_maps(self):
+        """The control, again. A refusal test on a pipeline that refuses
+        everything proves nothing."""
+        with tempfile.TemporaryDirectory() as d:
+            outcome = pipeline("encounter").run_file(
+                _with_individual(Path(d), "Practitioner/c7"))
+        self.assertIs(outcome.transform.status, TransformStatus.MAPPED)
+        self.assertTrue(outcome.ntriples)

@@ -38,10 +38,40 @@ class TheTableIsCoherent(unittest.TestCase):
             with self.subTest(element=element):
                 self.assertIn(rule.get("status"), STATUSES)
 
-    def test_nothing_is_approved_without_a_reviewer(self):
-        """R13 is open. Nothing in this table may claim sign-off yet."""
+    def test_nothing_is_approved_without_a_recorded_reviewer_answer(self):
+        """No entry may claim sign-off that the table cannot point to.
+
+        This test used to read "R13 is open; nothing in this table may claim
+        sign-off yet" and assert that NOTHING was approved. It existed to stop
+        an agent marking its own ontological interpretation as reviewed.
+
+        R13 was answered by the reviewer on 2026-12-02 (option A: refuse a
+        conformant reference that names no person), so the old assertion now
+        contradicts a real ruling. The guard is not dropped, because what it
+        was protecting is still worth protecting -- it is re-pointed at the
+        part that does not expire: an `approved` status must be backed by a
+        `reviewer_item` that records WHICH item was answered and WHEN. An
+        approval with no answer behind it still fails here, which is the only
+        way this test could have been weakened and the thing it must not stop
+        catching.
+        """
+        item = str(TABLE.get("reviewer_item", ""))
         approved = [e for e, r in ELEMENTS.items() if r.get("status") == "approved"]
-        self.assertEqual(approved, [], "approved without a reviewer answer to R13")
+        if not approved and TABLE.get("status") != "approved":
+            return  # nothing claims sign-off; nothing to substantiate.
+        self.assertRegex(
+            item, r"answered \d{4}-\d{2}-\d{2}",
+            "entries are approved (%s) but reviewer_item does not record an "
+            "answered item and date: %r" % (", ".join(approved) or "table-level", item))
+        self.assertIn("R13", item)
+
+    def test_an_element_is_not_approved_while_the_table_is_not(self):
+        """Sign-off cannot be claimed per element while the table as a whole
+        is still provisional: the table's status is where a reviewer looks."""
+        approved = [e for e, r in ELEMENTS.items() if r.get("status") == "approved"]
+        if approved:
+            self.assertEqual(TABLE.get("status"), "approved",
+                             "%s approved under a table that is not" % approved)
 
     def test_no_entry_is_empty_of_person_types(self):
         """An element with no person-denoting type can never yield a person;

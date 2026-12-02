@@ -1,6 +1,6 @@
 # Decision records
 
-52 records. The numbering is by owner, not by date: **DR-0xx** integration and reviewer
+53 records. The numbering is by owner, not by date: **DR-0xx** integration and reviewer
 rulings, **DR-1xx** ingestion, **DR-2xx** maps, **DR-3xx** engine, **DR-4xx** identity and
 terminology, **DR-6xx** provenance, validation and operations.
 
@@ -37,8 +37,9 @@ held.
 | ★ | [DR-024](DR-024-the-guards-that-tracked-spelling.md) | a regression guard the regression walked past; two pre-DR-014 scoping formulas |
 | ★ | [DR-025](DR-025-the-logical-reference-path-kept-the-whole-defect.md) | **the eighth false merge, inside the fix for the seventh**: the logical-reference path kept all of it |
 | ★ | [DR-026](DR-026-a-refusal-that-aborted-the-batch-and-a-handler-that-could-not-run.md) | one conformant resource aborted a whole batch and wrote no file; **DR-025's own handler raised `TypeError` the first time it ran** |
-| ★ | [DR-027](DR-027-measuring-which-error-paths-have-ever-run.md) | an error-path census: 192 of 304 never executed. **No new defect**; two reviewed rules and the R13 pipeline path had never run, and now do |
+| ★ | [DR-027](DR-027-measuring-which-error-paths-have-ever-run.md) | an error-path census: 192 of 304 never executed. **No new defect**; two reviewed rules and the R13 pipeline path had never run, and now do. **Addendum 2026-12-02:** the census was counting 12 of 12 over a denominator that silently omitted ID-R15 |
 | | [DR-028](DR-028-the-ci-runner-was-the-one-thing-never-pinned.md) | CI had been red since 2026-11-30 and ran no test: `ubuntu-latest` rolled to 26.04, which has no Python 3.9. The runner is now pinned like everything else |
+| ★ | [DR-029](DR-029-a-role-is-not-a-person-but-it-names-one.md) | **R13 answered: refuse.** R13a splits ID-R16 out of ID-R15 — a `PractitionerRole` *does* name a human, and saying otherwise told operators something false about their own data |
 
 ## Ingestion (DR-1xx)
 

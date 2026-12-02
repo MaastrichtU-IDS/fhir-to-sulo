@@ -44,6 +44,7 @@ import ast
 import io
 import json
 import os
+import re
 import sys
 
 ROOT = os.path.abspath("src/fhir_sulo")
@@ -73,8 +74,44 @@ def error_paths():
     return found
 
 
+_ID_RULE = re.compile(r"\b(ID-R\d+)\b")
+
+
+def _const_str(node):
+    return node.value if (isinstance(node, ast.Constant)
+                          and isinstance(node.value, str)) else None
+
+
+def _leading_str(node):
+    """The literal text a message argument starts with.
+
+    Every one of these messages is built with ``%``, so the argument is a
+    ``BinOp``, not a ``Constant``. Reading only ``Constant`` is why the first
+    version of this matcher found nothing and reported a clean 12 of 12.
+    """
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Mod):
+        return _leading_str(node.left)
+    if isinstance(node, ast.JoinedStr) and node.values:
+        return _leading_str(node.values[0])
+    return _const_str(node)
+
+
 def rule_sites():
-    """Every ``self._reject("ID-Rn-...", ...)`` call: these are reviewed rules."""
+    """Every site that rejects under a reviewed ``ID-Rn`` rule.
+
+    Two spellings, and missing the second is a defect this tool had on the day
+    it shipped. ``IdentityService`` rejects with ``self._reject("ID-Rn-...")``,
+    which is what the first version looked for -- and it reported "12 of 12
+    reviewed rules executed" while **ID-R15 was not in the denominator at
+    all**. ID-R15 and ID-R16 live in ``pipeline/services.py`` and reject by
+    raising ``ReferenceNotAPerson(reason_code, "ID-Rn. ...")``, a different
+    spelling the AST matcher could not see.
+
+    A coverage number computed over a denominator that silently drops cases is
+    worse than no number: it reads as reassurance. That is the same shape as
+    the defects DR-027 built this tool to find, which is the argument for
+    writing it down here rather than quietly widening the regex.
+    """
     found = {}
     for dirpath, _dirs, files in os.walk(ROOT):
         for name in sorted(files):
@@ -83,13 +120,26 @@ def rule_sites():
             path = os.path.join(dirpath, name)
             tree = ast.parse(io.open(path, encoding="utf-8").read())
             for node in ast.walk(tree):
-                if (isinstance(node, ast.Call)
-                        and isinstance(node.func, ast.Attribute)
+                if not isinstance(node, ast.Call) or not node.args:
+                    continue
+                # 1. self._reject("ID-Rn-...", ...)
+                if (isinstance(node.func, ast.Attribute)
                         and node.func.attr == "_reject"
-                        and node.args
-                        and isinstance(node.args[0], ast.Constant)
-                        and isinstance(node.args[0].value, str)):
-                    found[(path, node.lineno)] = ("rule", node.args[0].value)
+                        and _const_str(node.args[0])):
+                    found[(path, node.lineno)] = ("rule", _const_str(node.args[0]))
+                    continue
+                # 2. raise ReferenceNotAPerson("reason-code", "ID-Rn. ...")
+                name_of = getattr(node.func, "id", None) or getattr(node.func, "attr", None)
+                if name_of != "ReferenceNotAPerson" or len(node.args) < 2:
+                    continue
+                reason_code = _const_str(node.args[0])
+                message = _leading_str(node.args[1])
+                if not reason_code or not message:
+                    continue
+                rule = _ID_RULE.search(message)
+                if rule:                      # a refusal with no ID-Rn is not
+                    found[(path, node.lineno)] = (   # a reviewed rule, by design
+                        "rule", "%s-%s" % (rule.group(1), reason_code))
     return found
 
 

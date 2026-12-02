@@ -111,3 +111,42 @@ coverage, never a ceiling.
 `TheRefusalHandlersActuallyExecute` (DR-026) and the two files above exist for
 that and nothing else. Every one of their cases would have passed vacuously as
 an `assertRaises`.
+
+---
+
+## Addendum — 2026-12-02: the census was counting the wrong denominator
+
+Adding ID-R16 (DR-029) should have moved `--rules` from 12 to 13. It stayed at
+**12 of 12**, and the reason is a defect in this tool rather than in the rule.
+
+`rule_sites()` matched exactly one spelling, `self._reject("ID-Rn-...")`, which
+is how `IdentityService` rejects. It is not how `pipeline/services.py` rejects:
+there a rule raises `ReferenceNotAPerson(reason_code, "ID-Rn. ..." % (...))`.
+Three sites were invisible to the matcher:
+
+```
+pipeline/services.py:163   ID-R5-unexpected-resource-type
+pipeline/services.py:177   ID-R16-person-behind-an-undereferenced-role
+pipeline/services.py:188   ID-R15-target-is-not-a-person
+```
+
+**ID-R15 is DR-022's rule** — the one this project wrote a decision record, a
+policy table and fifteen tests for — and yesterday's census reported "12 of 12
+reviewed rules executed" without it being counted at all. The number was not
+wrong about the twelve it measured; it was wrong about being complete.
+
+Two causes, both worth naming. The matcher only looked for one spelling, and it
+read the message argument as an `ast.Constant` when every one of these messages
+is built with `%` and is therefore an `ast.BinOp` — so even once the call was
+matched, the rule id could not be extracted from it.
+
+Corrected, the census finds 15 sites and all 15 execute. No rule was unreached;
+the finding is entirely about the measurement.
+
+This is the failure mode DR-027 exists to catch, committed by DR-027's own
+tool on the day after it shipped, which is the third time on this branch that a
+pass has found its defect inside the previous pass's fix (DR-022 → DR-025 →
+DR-026 → this). The durable lesson is narrower than "test your tools": **a
+coverage number computed over a denominator the tool derives for itself is a
+claim about the denominator first**, and that claim is the one nobody checks.
+A green "12 of 12" reads as reassurance in a way that "12 of 14" never would.
