@@ -152,8 +152,6 @@ class RunFileHonoursThePipelinesScope(unittest.TestCase):
                 self.assertIn("--person-index", printed)
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
 
 
 class ContainedResourcesAreNotLookedUpInTheIndex(unittest.TestCase):
@@ -289,3 +287,7 @@ class TheOperatorPathRefusesToGuessTheSource(unittest.TestCase):
         from fhir_sulo.ingest import ingest_file
 
         self.assertTrue(ingest_file(self.FIXTURE).source_scope_id)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

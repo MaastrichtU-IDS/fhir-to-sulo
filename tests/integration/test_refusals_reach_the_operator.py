@@ -153,9 +153,6 @@ class TheAmbiguousFixturesDoNotCoverThatHandler(unittest.TestCase):
                 self.assertEqual(outcome.ntriples, ())
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 def _with_individual(tmp: Path, reference: str) -> Path:
     with open(ENC_BASELINE, "r", encoding="utf-8") as fh:
@@ -223,3 +220,5 @@ class ARoleRefusalReachesTheOperatorSayingWhy(unittest.TestCase):
                 _with_individual(Path(d), "Practitioner/c7"))
         self.assertIs(outcome.transform.status, TransformStatus.MAPPED)
         self.assertTrue(outcome.ntriples)
+if __name__ == "__main__":
+    unittest.main()

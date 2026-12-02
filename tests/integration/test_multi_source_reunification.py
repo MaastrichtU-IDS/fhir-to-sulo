@@ -120,8 +120,6 @@ class OneHumanTwoHospitals(unittest.TestCase):
             pipe.person_index_digest = "a lie"
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
 
 
 class RunFileItselfHonoursTheScopeAndTheBase(unittest.TestCase):
@@ -262,3 +260,7 @@ class RunFileItselfHonoursTheScopeAndTheBase(unittest.TestCase):
                          "_run_files dropped the base on the way to the Pipeline")
         self.assertIsNotNone(seen.get("person_index"),
                              "_run_files dropped the index on the way to the Pipeline")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -304,8 +304,6 @@ class EGFRQualityIdentityIsBlocked(engine.EngineTestCase):
         self.assertEqual(a["_hostValues"]["unitIri"], b["_hostValues"]["unitIri"])
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class CorrectionReplacesTheSameNodes(engine.EngineTestCase):
@@ -383,3 +381,7 @@ class CorrectionReplacesTheSameNodes(engine.EngineTestCase):
                                       quality_mode="persistent-per-person-code")
         self.assertEqual(persistent_v1["_hostValues"]["quality"],
                          persistent_v2["_hostValues"]["quality"])
+
+
+if __name__ == "__main__":
+    unittest.main()

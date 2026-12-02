@@ -149,8 +149,6 @@ class TheIndexIsAnAuditableInput(unittest.TestCase):
         self.assertEqual(first.digest, second.digest)
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
 
 
 BSN_URI = "http://fhir.nl/fhir/NamingSystem/bsn"
@@ -255,3 +253,7 @@ class AliasShadowingIsRefusedByPolicyValidation(unittest.TestCase):
         entry = identity["person_identifying_identifier_systems"][0]
         entry["equivalent_systems"] = [entry["system"]]
         dataclasses.replace(base, identity=identity).validate()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

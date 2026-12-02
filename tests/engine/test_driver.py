@@ -519,8 +519,6 @@ class TestNTriplesSerialization(unittest.TestCase):
         self.assertTrue(quad.to_ntriples().endswith('"bonjour"@fr .'))
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class TestNTriplesControlCharacters(unittest.TestCase):
@@ -697,3 +695,7 @@ class TestSiblingRepetitionGroupsAreRefused(unittest.TestCase):
         bindings, children = _split([{"t": {"value": "1"}}, [{"a": {"value": "1"}}]])
         self.assertEqual(bindings, {"t": "1"})
         self.assertEqual(len(children), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

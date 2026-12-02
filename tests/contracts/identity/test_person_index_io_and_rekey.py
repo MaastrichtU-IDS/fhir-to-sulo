@@ -147,8 +147,6 @@ class TheMigrationIsVisibleBeforeItHappens(unittest.TestCase):
         self.assertEqual(report.merges, {})
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
 
 
 class AliasedSystemsIndexUnderOneSpelling(unittest.TestCase):
@@ -244,3 +242,7 @@ class ConflictsRaiseWhereverTheyOccur(unittest.TestCase):
             with self.assertRaises(ValueError) as caught:
                 PersonIdentifierIndex.load(path)
         self.assertIn("no `digest`", str(caught.exception))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

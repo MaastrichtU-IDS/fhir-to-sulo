@@ -209,8 +209,6 @@ class TestTransformResultGuards(unittest.TestCase):
         self.assertTrue(r.is_loadable)
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
 
 
 class TestLineageCoverageHole(unittest.TestCase):
@@ -248,3 +246,7 @@ class TestLineageCoverageHole(unittest.TestCase):
             source_canonical_url="u", source_version_id="1", output_graph_key="k",
         )
         self.assertTrue(r.is_loadable)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

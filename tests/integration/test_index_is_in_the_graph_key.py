@@ -87,8 +87,6 @@ class TheMigrationUsesSupersessionNotABespokeTool(unittest.TestCase):
         self.assertEqual(record.person_index_digest, "sha256:aaa")
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
 
 
 class TheSourceScopeIsAKeyInputToo(unittest.TestCase):
@@ -137,3 +135,7 @@ class TheSourceScopeIsAKeyInputToo(unittest.TestCase):
                                   quads=("<a> <b> <c> .",))
         self.assertEqual(record.source_scope_id, "radboud-r4")
         self.assertEqual(graph_key_from_run_record(record), inputs.graph_key)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

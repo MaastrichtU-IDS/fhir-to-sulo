@@ -135,8 +135,6 @@ class ThePipelineHonoursItEndToEnd(unittest.TestCase):
         self.assertEqual(len(iris), 3, "three hospitals' Patient/p123 became one person")
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
 
 
 class TheScopeIdIsDefinedInOnePlace(unittest.TestCase):
@@ -208,3 +206,7 @@ class TheScopeIdIsDefinedInOnePlace(unittest.TestCase):
             and path.name != "source_context.py"
         ]
         self.assertEqual(offenders, [], offenders)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

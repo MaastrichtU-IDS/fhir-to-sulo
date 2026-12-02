@@ -238,8 +238,6 @@ class TestEngineUnavailableIsAnError(unittest.TestCase):
             missing.build_id()
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 @requires_docker
@@ -414,3 +412,7 @@ class TestLintSchemasGatePasses(unittest.TestCase):
         by_name = {m["name"]: m for m in payload["maps"]}
         self.assertEqual(len(by_name["bp"]["passes"]), 10)
         self.assertTrue(all(p["ok"] for p in by_name["bp"]["passes"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

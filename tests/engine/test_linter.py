@@ -247,8 +247,6 @@ class TestContractCrossCheck(unittest.TestCase):
         self.assertIn("SP204", {f.code for f in check.findings})
 
 
-if __name__ == "__main__":
-    unittest.main()
 
 
 class TestRepetitionDepthCounting(unittest.TestCase):
@@ -419,3 +417,7 @@ class TestCyclesThroughAnonymousShapeExpressions(unittest.TestCase):
         with self.assertRaises(SchemaTooLarge):
             walk_paths(schema)
         self.assertIn("SP008", error_codes(lint_pair(schema, schema)))
+
+
+if __name__ == "__main__":
+    unittest.main()
