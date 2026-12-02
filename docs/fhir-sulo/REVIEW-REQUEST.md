@@ -3,15 +3,19 @@
 **Status:** OPEN — 13 of 15 items have a reviewer answer; **R14 and R15 are raised and unanswered**.
 The request is **not closed**.
 Answered is not signed off: every terminology and vocabulary binding is still
-`pilot-provisional` and `clinically_signed_off_statuses` is empty of members. The one table that
-is now `approved` is `reference_target_interpretation`, on R13's answer of 2026-12-02 — that is
-a ruling on which conformant references are refused, **not** clinical sign-off on any binding. Three answers also carry live residues — **R2** is explicitly provisional and flagged
+`pilot-provisional`, **nothing is `approved`**, and `clinically_signed_off_statuses` is empty of
+members. `reference_target_interpretation` was briefly flipped to `approved` on R13's answer and
+has been **reverted** — the answer is real and recorded, but the repository holds no artifact a
+test can check it against, and the flip rested on a guard the approving agent had rewritten in
+the same commit (DR-029 addendum). Three answers also carry live residues — **R2** is explicitly provisional and flagged
 for revisiting against other ULOs, **R8b**'s rule is built and demonstrated but no *real-world*
 identifier system is enabled yet, and **R9a** enforces a declared subset of `vitalsigns`. None
 of these blocks a gate.
 **Answered:** R1 · R2 · R3 · R4 · R5 · R6 · R7 · R8 · R9 · R10 · R11 · R12 · **R13**.
 **Open:** R14 (DR-025) — address versus carried person identifier · R15 (DR-026) — ten conformant R4 elements the pilot cannot render. R14 raised 2026-11-30, R15 raised 2026-12-01.
 **R13 answered 2026-12-02** (option A, with the R13a split): see [DR-029](decisions/DR-029-a-role-is-not-a-person-but-it-names-one.md).
+**R13c is OPEN, raised 2026-12-02** by adversarial review: a `RelatedPerson` is not necessarily
+human (R4's own examples include *"A Guide Dog"*), and the pipeline mints a person for one today.
 **2 of 14 unanswered.** R12 answered 2026-10-03 (DR-013). R3 is answered bar two residues; R7 is signed off; R8 is fully answered (DR-010 OntoClean, DR-011 identifier keying); R9 is answered and applied (DR-012). R5b closed with nothing to implement; **R5c withdrawn** — its premise was false.
 R1's namespace `https://w3id.org/ontostart/fhir2sulo/` is applied; R4, R6 and R11 are being
 applied to the maps and shapes.
@@ -811,20 +815,56 @@ Two sub-questions travel with it:
   would repeat the error R8a corrected. The dereference was not requested.
 
   What changed is what the operator is told. ID-R15's text says *"only Patient denote a human, so
-  there is no person to mint"*. Against a `PractitionerRole` that is **false**: a human is there
-  and we chose not to follow the hop. An operator reading `target-is-not-a-person` about a
-  conformant `PractitionerRole` would reasonably go hunting for a defect in a source that has
-  none. New rule **ID-R16 `person-behind-an-undereferenced-role`** splits it out. The refusal is
-  identical; only the stated reason moved, and it now names the limit as *ours*.
-- **R13b.** ✅ **Answered 2026-12-02: unchanged.** `RelatedPerson` **is** person-denoting in the
-  participant slot, which is what repairs the under-merge in DR-022. A RelatedPerson is a human;
-  whether one should be reunified with a Patient record by a shared BSN is the R8b question
-  again, and reunification stays **off** — no real-world identifier system is enabled.
+  there is no person to mint"*. Against a `PractitionerRole` that is not something this pipeline
+  knows. An operator reading `target-is-not-a-person` about a conformant `PractitionerRole` would
+  reasonably go hunting for a defect in a source that has none. New rule
+  **ID-R16 `person-behind-an-undereferenced-role`** splits it out. The refusal is identical; only
+  the stated reason moved, and it now names the limit as *ours*.
 
-Every entry in the `reference_target_interpretation` table is now `approved`, carrying
-`reviewer_item` recording which item was answered and when. The contract test that used to assert
-*nothing* in the table was approved (because R13 was open) now asserts that nothing is approved
-**without a recorded reviewer answer behind it** — the guard is re-pointed, not removed.
+  **Corrected 2026-12-02, same day.** The first version of ID-R16's text asserted the opposite of
+  ID-R15 — *"a human IS reachable, `PractitionerRole.practitioner` names them"*. R4 makes that
+  reference **optional** (`0..1`), so a conformant `PractitionerRole` may name nobody, and this
+  pilot does not dereference it and cannot tell. Replacing one unconditional claim with its
+  negation is not a fix. The text now says only that we declined to look.
+- **R13b.** ✅ **Answered 2026-12-02: unchanged.** `RelatedPerson` **is** person-denoting in the
+  participant slot, which is what repairs the under-merge in DR-022. Whether one should be
+  reunified with a Patient record by a shared BSN is the R8b question again, and reunification
+  stays **off** — no real-world identifier system is enabled.
+
+  *This item previously read "A RelatedPerson is a human." That claim is withdrawn — see R13c.*
+
+- **R13c.** 🔶 **OPEN. Raised 2026-12-02 by adversarial review. A `RelatedPerson` is not
+  necessarily human, and the pipeline mints a person for one today.**
+
+  R4's Scope and Usage examples for RelatedPerson include *"The owner or trainer of a horse"* and
+  *"A Guide Dog"*; its Boundaries section says *"The person/animal"*; and the standard
+  `practitioner-animalSpecies` extension exists to declare the species of a service animal. It is
+  scoped to `RelatedPerson` **and** `Practitioner`, so both rows of the participant entry carry
+  this.
+
+  Verified on the live engine: `Encounter.participant.individual = RelatedPerson/rp-dog` →
+  `MAPPED`, no note, emitting `ex:person-… rdf:type ex:Person`. **Bounded:** no shipped fixture or
+  expected graph contains a RelatedPerson, so nothing stored is wrong and no CI run is lying. It
+  fires on the first operator record that has one.
+
+  Interim decision 2026-12-02, **behaviour unchanged**: keep minting, withdraw the claim. The
+  table now records `person_denoting` for these types as *"denotes an individual this pilot
+  treats as a person because it does not look further"*, not *"is a human"*. The two real
+  alternatives are recorded there and are **yours**, not mine:
+
+  **A.** Keep minting with the caveat, as now.
+  **B.** Dereference far enough to read `animalSpecies` and refuse when a species is declared.
+  This would be the first dereference this pilot performs.
+  **C.** Refuse `RelatedPerson` outright — re-opens the under-merge DR-022 fixed, so I do not
+  recommend it.
+
+Every entry in the `reference_target_interpretation` table is `pilot-provisional`. It was briefly
+`approved` and has been reverted: the contract test asserting *nothing* in the table is approved
+is **restored to its original form**, because the version that replaced it could be satisfied by
+an agent writing its own attestation into the file the test guards. `approved` returns when a
+structured `reviewer_decision` block exists here in the shape `quality_identity` already uses —
+carrying `reviewer_words` verbatim, as `code-interpretation.v1.json` does for R10 — and a test
+requires its fields.
 
 ---
 

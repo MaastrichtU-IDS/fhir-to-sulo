@@ -194,8 +194,13 @@ class ARoleRefusalReachesTheOperatorSayingWhy(unittest.TestCase):
         self.assertTrue(outcome.notes)
         note = outcome.notes[0]
         self.assertIn("ID-R16", note)
-        self.assertIn("PractitionerRole.practitioner", note)
+        self.assertIn(".practitioner", note)
         self.assertNotIn("ID-R15", note)
+        # The text must not promise a human either: PractitionerRole.practitioner
+        # is 0..1 in R4 and this pipeline does not dereference it, so it cannot
+        # know. The first version of this message asserted one was there.
+        self.assertIn("neither confirms nor denies", note)
+        self.assertNotIn("a human IS reachable", note)
 
     def test_the_batch_line_carries_the_new_reason_code(self):
         """An operator triaging a batch sorts on reason_code. If the split

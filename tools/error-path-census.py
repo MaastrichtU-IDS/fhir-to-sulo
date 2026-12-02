@@ -47,7 +47,15 @@ import os
 import re
 import sys
 
-ROOT = os.path.abspath("src/fhir_sulo")
+# Anchored to this file, not to the caller's cwd. It was
+# os.path.abspath("src/fhir_sulo"), so running the census from any other
+# directory walked a path that does not exist, found zero sites, and still
+# printed a ratio -- "0 of 0 executed", which reads as success.
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.join(REPO, "src", "fhir_sulo")
+if not os.path.isdir(ROOT):
+    raise SystemExit("error-path-census: %s does not exist; refusing to report "
+                     "a ratio over nothing" % ROOT)
 
 
 def error_paths():
@@ -128,19 +136,66 @@ def rule_sites():
                         and _const_str(node.args[0])):
                     found[(path, node.lineno)] = ("rule", _const_str(node.args[0]))
                     continue
-                # 2. raise ReferenceNotAPerson("reason-code", "ID-Rn. ...")
-                name_of = getattr(node.func, "id", None) or getattr(node.func, "attr", None)
-                if name_of != "ReferenceNotAPerson" or len(node.args) < 2:
+                # 2. Any exception carrying an "ID-Rn" in a string argument.
+                #    This deliberately does NOT name a class. The previous
+                #    version matched only ReferenceNotAPerson, which fixed the
+                #    one blind spot it had found and left the same defect one
+                #    new exception class away -- a raise of
+                #    PolicyInconsistent("ID-R17. ...") would have been
+                #    invisible exactly as ID-R15 was.
+                if not isinstance(node.func, (ast.Name, ast.Attribute)):
                     continue
-                reason_code = _const_str(node.args[0])
-                message = _leading_str(node.args[1])
-                if not reason_code or not message:
-                    continue
-                rule = _ID_RULE.search(message)
-                if rule:                      # a refusal with no ID-Rn is not
-                    found[(path, node.lineno)] = (   # a reviewed rule, by design
-                        "rule", "%s-%s" % (rule.group(1), reason_code))
+                for position, arg in enumerate(node.args):
+                    text = _leading_str(arg)
+                    if not text:
+                        continue
+                    rule = _ID_RULE.search(text)
+                    if not rule:
+                        continue
+                    # The reason code is the first string argument when the
+                    # id is not in it; otherwise the site is its own label.
+                    code = _const_str(node.args[0]) if position else None
+                    label = ("%s-%s" % (rule.group(1), code)) if code else rule.group(1)
+                    found[(path, node.lineno)] = ("rule", label)
+                    break
     return found
+
+
+def _rule_sort(name):
+    return int(name[4:]) if name[4:].isdigit() else 0
+
+
+def _policy_rules():
+    """Rejecting ``ID-Rn`` rules the identity policy declares, and name drift.
+
+    Nothing cross-checked the labels this tool synthesises against the policy's
+    own ``rule_id`` values, so they could diverge silently -- and had: the
+    pipeline's ID-R5 site is labelled ``ID-R5-unexpected-resource-type`` while
+    the policy calls that rule ``ID-R5-unexpected-type``. Harmless here, and
+    exactly the kind of drift that makes two people read one report differently.
+    """
+    path = os.path.join(REPO, "policies", "identity-policy.v1.json")
+    try:
+        policy = json.loads(io.open(path, encoding="utf-8").read())
+    except (IOError, OSError, ValueError):
+        return set(), set()
+    declared, by_number = set(), {}
+    for rule in policy.get("resolution_rules") or ():
+        rule_id = str(rule.get("rule_id", ""))
+        match = _ID_RULE.match(rule_id)
+        if not match or rule.get("then") != "rejected":
+            continue
+        declared.add(match.group(1))
+        by_number[match.group(1)] = rule_id
+    drift = set()
+    for _kind, text in _CURRENT_LABELS:
+        match = _ID_RULE.match(text)
+        if match and match.group(1) in by_number and text != by_number[match.group(1)]:
+            drift.add((text, by_number[match.group(1)]))
+    return declared, drift
+
+
+_CURRENT_LABELS = []
 
 
 def trace_suite(targets, pytest_args):
@@ -178,6 +233,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     targets = rule_sites() if args.rules else error_paths()
+    _CURRENT_LABELS[:] = list(targets.values())
     pytest_args = args.pytest_args or ["tests", "-q", "-p", "no:cacheprovider"]
     seen, code = trace_suite(targets, pytest_args)
     never = sorted(set(targets) - seen, key=lambda k: (k[0], k[1]))
@@ -189,6 +245,28 @@ def main(argv=None):
         print("   %-34s:%-5d %s" % (os.path.relpath(path), line, text[:58]))
     print("\n%d of %d %s executed (pytest exit %d)"
           % (len(targets) - len(never), len(targets), label, code))
+
+    if args.rules:
+        # "15 of 15 rules" was three different numbers wearing one label:
+        # 15 SITES, 13 distinct labels, 12 distinct rule numbers, against a
+        # policy that declares more rules than any of those. Reporting the
+        # highest one as "rules" overstates coverage, which is the same
+        # failure this tool exists to find. Say all of them.
+        labels = {text for _kind, text in targets.values()}
+        numbers = {_ID_RULE.match(t).group(1) for t in labels if _ID_RULE.match(t)}
+        print("   %d site(s), %d distinct label(s), %d distinct rule number(s) "
+              "-- a rule with two sites is counted once here"
+              % (len(targets), len(labels), len(numbers)))
+        declared, drift = _policy_rules()
+        if declared:
+            missing = sorted(declared - numbers, key=_rule_sort)
+            print("   policy declares %d rejecting rule(s); %d have a code site"
+                  % (len(declared), len(declared & numbers)))
+            if missing:
+                print("   declared with NO code site: %s" % ", ".join(missing))
+        for label_, declared_name in sorted(drift):
+            print("   NAME DRIFT: code says %r, policy rule_id is %r"
+                  % (label_, declared_name))
 
     if args.json:
         io.open(args.json, "w", encoding="utf-8").write(json.dumps({

@@ -38,40 +38,46 @@ class TheTableIsCoherent(unittest.TestCase):
             with self.subTest(element=element):
                 self.assertIn(rule.get("status"), STATUSES)
 
-    def test_nothing_is_approved_without_a_recorded_reviewer_answer(self):
-        """No entry may claim sign-off that the table cannot point to.
+    def test_nothing_is_approved_without_a_reviewer(self):
+        """Nothing in this table may claim sign-off. Restored assertion.
 
-        This test used to read "R13 is open; nothing in this table may claim
-        sign-off yet" and assert that NOTHING was approved. It existed to stop
-        an agent marking its own ontological interpretation as reviewed.
+        This is the original guard, put back on 2026-12-02 after two
+        independent reviews. For a few hours it read "an `approved` status
+        must be backed by a `reviewer_item` recording which item was answered
+        and when" -- which sounds like a guard and is not one. `reviewer_item`
+        is free text in the file this test guards, written by whoever writes
+        the status, in the same commit. Both reviewers satisfied the
+        replacement by self-attestation; one did it with the literal string
+        "answered by the agent itself; no human was consulted and no human
+        ruling exists", and the test passed.
 
-        R13 was answered by the reviewer on 2026-12-02 (option A: refuse a
-        conformant reference that names no person), so the old assertion now
-        contradicts a real ruling. The guard is not dropped, because what it
-        was protecting is still worth protecting -- it is re-pointed at the
-        part that does not expire: an `approved` status must be backed by a
-        `reviewer_item` that records WHICH item was answered and WHEN. An
-        approval with no answer behind it still fails here, which is the only
-        way this test could have been weakened and the thing it must not stop
-        catching.
+        The property this assertion has and that one did not: **no string an
+        agent can write makes it pass.** That is the whole of its value, and
+        it is why the check is an equality against the empty list rather than
+        anything that reads the table's own prose.
+
+        R13 WAS answered by the reviewer on 2026-12-02 (option A: refuse a
+        conformant reference that names no person), and that answer is
+        recorded in REVIEW-REQUEST.md and DR-029. Recording an answer and
+        claiming `approved` are different acts. The repository holds no
+        artifact a test can check against anything but itself -- the ruling
+        happened in conversation -- so the honest status is
+        `pilot-provisional` with the answer written down beside it.
+
+        What would legitimately retire this test: a structured
+        `reviewer_decision` block in the shape `quality_identity` already uses
+        (`item`, `answer`, `reviewer_words` verbatim, `reviewer`,
+        `reviewed_on`), as `code-interpretation.v1.json` does for R10. An
+        agent can still write prose into that; it cannot fabricate a
+        quotation without that being a much louder act. Until such a block
+        exists and a test requires its fields, this assertion stands.
         """
-        item = str(TABLE.get("reviewer_item", ""))
         approved = [e for e, r in ELEMENTS.items() if r.get("status") == "approved"]
-        if not approved and TABLE.get("status") != "approved":
-            return  # nothing claims sign-off; nothing to substantiate.
-        self.assertRegex(
-            item, r"answered \d{4}-\d{2}-\d{2}",
-            "entries are approved (%s) but reviewer_item does not record an "
-            "answered item and date: %r" % (", ".join(approved) or "table-level", item))
-        self.assertIn("R13", item)
-
-    def test_an_element_is_not_approved_while_the_table_is_not(self):
-        """Sign-off cannot be claimed per element while the table as a whole
-        is still provisional: the table's status is where a reviewer looks."""
-        approved = [e for e, r in ELEMENTS.items() if r.get("status") == "approved"]
-        if approved:
-            self.assertEqual(TABLE.get("status"), "approved",
-                             "%s approved under a table that is not" % approved)
+        self.assertEqual(approved, [], "approved without a reviewer answer to R13")
+        self.assertNotEqual(
+            TABLE.get("status"), "approved",
+            "the table claims sign-off; see this test's docstring for what "
+            "would legitimately support that claim")
 
     def test_no_entry_is_empty_of_person_types(self):
         """An element with no person-denoting type can never yield a person;

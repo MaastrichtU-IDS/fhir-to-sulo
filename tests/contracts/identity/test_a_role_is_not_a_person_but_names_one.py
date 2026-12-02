@@ -84,9 +84,31 @@ class TheNewRuleActuallyFires(unittest.TestCase):
         not "there is nobody there"."""
         exc = _refusal(_individual, IdentityService(), "PractitionerRole/pr1")
         text = str(exc)
-        self.assertIn("PractitionerRole.practitioner", text)
+        self.assertIn(".practitioner", text)
         self.assertIn("dereference", text)
         self.assertIn("PractitionerRole/pr1", text)
+
+    def test_the_reason_does_not_promise_a_human_either(self):
+        """The overcorrection, pinned so it cannot come back.
+
+        The first version of this message said "a human IS reachable --
+        PractitionerRole.practitioner names them". R4 makes that reference
+        OPTIONAL (0..1), so a conformant PractitionerRole may name nobody,
+        and this pipeline does not dereference it and cannot tell. Swapping
+        ID-R15's unconditional "there is no person" for an unconditional
+        "there is a person" is not a fix -- it is the same defect pointing
+        the other way, and it shipped. Found by adversarial review 2026-12-02.
+
+        What the text may claim is that we did not look. Nothing stronger.
+        """
+        text = str(_refusal(_individual, IdentityService(), "PractitionerRole/pr1"))
+        self.assertIn("neither confirms nor denies", text)
+        self.assertIn("0..1", text,
+                      "the optionality is the whole reason the strong claim is "
+                      "unavailable; if it is not stated the text reads as a promise")
+        for promise in ("a human IS reachable", "names them", "by construction"):
+            with self.subTest(promise=promise):
+                self.assertNotIn(promise, text)
 
     def test_the_reason_does_not_claim_there_is_no_human(self):
         """The whole defect, stated as a test. If this assertion ever has to
@@ -171,3 +193,65 @@ class TheTableAndTheCodeAgree(unittest.TestCase):
                 self.assertTrue(
                     set(rule.get("person_behind_an_undereferenced_role") or ())
                     <= set(rule["fhir_r4_targets"]))
+
+
+class TheTableActuallyDrivesTheBehaviour(unittest.TestCase):
+    """The gap an adversarial review found on 2026-12-02, and the only one of
+    its findings that was structural rather than textual.
+
+    Replacing the policy lookup in ``_target_rule`` with a hardcoded
+    ``("PractitionerRole",)`` passes **1139 of 1139** tests. Every test above
+    asserts that PractitionerRole is refused under ID-R16, and every one of
+    them keeps passing when the reviewed table is cut out of the circuit
+    entirely.
+
+    That matters more than it first looks. The whole governance story of this
+    pipeline is that ``policies/identity-policy.v1.json`` is the reviewed
+    artifact and the code obeys it -- the reviewer reads the table, and the
+    table decides. A suite that cannot tell the difference between obeying
+    the table and agreeing with it by coincidence is not evidence for that
+    story; it just happens to be consistent with it.
+
+    These tests therefore assert the LINK, not the value: change the table,
+    and the behaviour must change with it. They are the tests that fail under
+    a hardcoded list.
+    """
+
+    def _service_with(self, **table_edits):
+        """An IdentityService whose reference-target table has been edited."""
+        from fhir_sulo.policy import PolicyBundle
+
+        bundle = PolicyBundle.load()
+        identity = copy.deepcopy(dict(bundle.identity))
+        entry = identity["reference_target_interpretation"]["elements"][
+            "Encounter.participant.individual"]
+        entry.update(table_edits)
+        return IdentityService(policy=PolicyBundle(
+            identity=identity,
+            code_interpretation=bundle.code_interpretation,
+            participation_type=bundle.participation_type,
+            unit=bundle.unit,
+            source_dir=bundle.source_dir))
+
+    def test_moving_a_type_into_the_role_list_changes_the_refusal(self):
+        """RelatedPerson resolves today. Declared a role, it must stop."""
+        svc = self._service_with(
+            person_denoting=["Practitioner"],
+            person_behind_an_undereferenced_role=["PractitionerRole", "RelatedPerson"])
+        exc = _refusal(_individual, svc, "RelatedPerson/rp1")
+        self.assertEqual(exc.reason_code, "person-behind-an-undereferenced-role")
+
+    def test_emptying_the_role_list_sends_it_back_to_id_r15(self):
+        """With no role list, PractitionerRole must fall through to ID-R15.
+        Under a hardcoded list it stays ID-R16 and this fails."""
+        svc = self._service_with(person_behind_an_undereferenced_role=[])
+        exc = _refusal(_individual, svc, "PractitionerRole/pr1")
+        self.assertEqual(exc.reason_code, "target-is-not-a-person")
+
+    def test_adding_a_type_to_person_denoting_lets_it_resolve(self):
+        """The table can also turn minting ON. Without this the two above are
+        satisfied by code that refuses everything the table mentions."""
+        svc = self._service_with(
+            person_denoting=["Practitioner", "RelatedPerson", "PractitionerRole"],
+            person_behind_an_undereferenced_role=[])
+        self.assertTrue(_individual(svc, "PractitionerRole/pr1").entity_iri)

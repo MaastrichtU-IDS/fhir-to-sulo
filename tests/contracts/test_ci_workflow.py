@@ -41,9 +41,34 @@ except ImportError:                                   # stdlib fallback path
 # changing it here alone would make CI and the pilot host disagree silently.
 PINNED_PYTHON = "3.9"
 
+# Images that actually ship the pinned interpreter. `not -latest` is NOT the
+# property: an adversarial review pinned `ubuntu-26.04` -- the exact image that
+# caused DR-028, which has no CPython 3.9 -- and the first version of this file
+# passed it, because it checked a spelling rather than a fact. Adding an image
+# here is a deliberate act that should be checked against
+# actions/python-versions, not a convenience.
+IMAGES_WITH_PINNED_PYTHON = {"ubuntu-22.04", "ubuntu-24.04"}
+
 
 class TheRunnerIsPinned(unittest.TestCase):
     """Stdlib only: this must run even where pyyaml is not installed."""
+
+    def test_every_runner_is_an_image_that_has_the_pinned_interpreter(self):
+        """DR-028 itself, as a property rather than a spelling.
+
+        `ubuntu-26.04` is pinned, contains no `-latest`, and breaks CI exactly
+        as the image roll did. A review injected it and the first version of
+        this file reported 8 passed.
+        """
+        images = re.findall(r"runs-on:\s*(\S+)", TEXT)
+        self.assertTrue(images, "no runs-on lines at all")
+        for image in images:
+            with self.subTest(image=image):
+                self.assertIn(
+                    image, IMAGES_WITH_PINNED_PYTHON,
+                    "%r is not known to ship CPython %s. Check "
+                    "actions/python-versions before adding it to "
+                    "IMAGES_WITH_PINNED_PYTHON." % (image, PINNED_PYTHON))
 
     def test_no_job_runs_on_a_floating_latest_image(self):
         """The whole of DR-028, as one assertion.
@@ -128,9 +153,53 @@ class TheWorkflowStillChecksWhatItClaimsTo(unittest.TestCase):
         self.assertIn("gate-check.py", runs)
         self.assertIn("--fail-on mechanical", runs)
 
+    def _runs(self, job):
+        return [str(s.get("run", "")).strip() for s in self.jobs()[job]["steps"]]
+
     def test_both_contract_runners_stay_green(self):
         """pytest is authoritative; the stdlib fallback exists so a zero-
-        dependency checkout still exercises the invariants (DR-005)."""
-        runs = " ".join(str(s.get("run", "")) for s in self.jobs()["contracts"]["steps"])
-        self.assertIn("make contracts", runs)
-        self.assertIn("make contracts-stdlib", runs)
+        dependency checkout still exercises the invariants (DR-005).
+
+        This used to be `assertIn("make contracts", runs)` over the joined
+        text of every step -- which the string "make contracts-stdlib"
+        satisfies on its own. A review deleted the authoritative 1139-test
+        step and got 8 passed. The whole suite could leave CI unnoticed.
+        """
+        runs = self._runs("contracts")
+        self.assertTrue(
+            any(r == "make contracts" for r in runs),
+            "no step runs the authoritative `make contracts`; a substring of "
+            "`make contracts-stdlib` must not satisfy this. Steps: %r" % runs)
+        self.assertTrue(any(r == "make contracts-stdlib" for r in runs), runs)
+
+    def test_the_engine_job_still_runs_the_map_and_integration_suites(self):
+        """Nothing used to assert that any test step existed at all: deleting
+        the pytest invocation, or narrowing it to a single file, both passed."""
+        runs = " ".join(self._runs("engine"))
+        self.assertIn("make engine-live", runs)
+        self.assertIn("tests/contracts/maps", runs)
+        self.assertIn("tests/integration", runs)
+
+    def test_no_job_or_step_is_allowed_to_fail_or_be_switched_off(self):
+        """`continue-on-error: true` makes a red job green; `if: false` stops
+        it running. Neither was inspected, and both passed."""
+        for name, job in self.jobs().items():
+            with self.subTest(job=name):
+                self.assertNotIn("continue-on-error", job, name)
+                self.assertNotIn("if", job, "%s is conditional" % name)
+                for step in job.get("steps", []):
+                    self.assertNotIn("continue-on-error", step,
+                                     "%s: %r" % (name, step.get("name")))
+
+    def test_ci_still_triggers_on_push_and_pull_request(self):
+        """Reducing `on:` to workflow_dispatch stops CI running at all, and
+        every assertion in this file would still have passed."""
+        # PyYAML parses a bare `on:` key as the boolean True (YAML 1.1).
+        triggers = WORKFLOW_YAML.get("on", WORKFLOW_YAML.get(True))
+        self.assertIsInstance(triggers, dict, "no `on:` mapping: %r" % (triggers,))
+        self.assertIn("pull_request", triggers)
+        self.assertIn("push", triggers)
+        branches = (triggers.get("push") or {}).get("branches") or []
+        for required in ("main", "integration/**"):
+            with self.subTest(branch=required):
+                self.assertIn(required, branches)

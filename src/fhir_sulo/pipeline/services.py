@@ -168,28 +168,43 @@ def _person_target_type(svc, element_path: str, actual: str, expected_type: str,
         )
     if actual in behind_a_role:
         # R13a, answered 2026-12-02. Identical outcome to ID-R15, different
-        # truth claim. ID-R15's text says "only %s denote a human, so there is
-        # no person to mint" -- against a PractitionerRole that is false. The
-        # person exists and is named by PractitionerRole.practitioner; we
-        # decline to follow the hop. An operator told "target-is-not-a-person"
-        # about a PractitionerRole would reasonably go hunting for a defect in
-        # a source that has none. This names the limit, and names it as ours.
+        # truth claim. ID-R15 says "there is no person to mint", which against
+        # a PractitionerRole is not something this pipeline knows.
+        #
+        # The first version of this message overcorrected and asserted the
+        # opposite -- that a human IS reachable via .practitioner. R4 makes
+        # PractitionerRole.practitioner OPTIONAL (0..1), so a conformant
+        # PractitionerRole may name nobody, and we do not dereference it, so
+        # we cannot tell. Replacing one unconditional claim with its negation
+        # is not a fix; found by adversarial review, 2026-12-02.
+        #
+        # What is true, and all that is true: we decline to look. The message
+        # says that and no more, which is still enough to do ID-R16's job of
+        # separating OUR limit from a defect in the operator's data.
         raise ReferenceNotAPerson(
             "person-behind-an-undereferenced-role",
-            "ID-R16. %s points at a %s (%r). That is conformant FHIR and a human IS "
-            "reachable -- %s.practitioner names them -- but this pilot does not "
-            "dereference that hop, so no person is minted here. This is a limit of "
+            "ID-R16. %s points at a %s (%r). That is conformant FHIR. A %s may name "
+            "a human through its optional .practitioner reference (0..1 in R4); this "
+            "pipeline does not dereference that hop, so it neither confirms nor "
+            "denies that one is there, and no person is minted. This is a limit of "
             "this pipeline, not a defect in the source. Minting a person FROM the "
-            "role resource instead would give the role's identity to a human, which "
-            "is the OntoClean error R8a corrected (DR-010)."
+            "role resource instead would key a human on a role's identity, which is "
+            "the OntoClean error R8a corrected (DR-010)."
             % (key, actual, raw, actual),
         )
     if actual not in person:
         raise ReferenceNotAPerson(
             "target-is-not-a-person",
+            # "names no SINGLE person" rather than "names no human": a Group
+            # may enumerate real humans via member.entity. None of them is the
+            # subject -- the Group is -- so there is no person to mint even
+            # with unlimited dereferencing, which is why this is ID-R15 and
+            # not ID-R16. The old wording claimed something stronger and, for
+            # a Group of patients, false.
             "ID-R15. %s points at a %s (%r). That is conformant FHIR -- R4 allows %s "
-            "here -- but only %s denote a human, so there is no person to mint. Keying it "
-            "as one would have given a %s this source's %s of the same id."
+            "here -- but only %s denote a single person here, so there is no person to "
+            "mint. A %s names no one individual this record is about, and keying it as "
+            "one would have given it this source's %s of the same id."
             % (key, actual, raw, " | ".join(legal), " | ".join(person), actual, person[0]),
         )
     return actual, person

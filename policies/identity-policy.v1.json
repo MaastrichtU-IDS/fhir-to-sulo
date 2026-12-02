@@ -311,12 +311,14 @@
       "DR-022. Which resource type a reference POINTS AT decides whether it denotes a person, and which person. The pipeline used to pass the type the element was EXPECTED to point at, so Observation.subject -> Device/123 minted Patient/123's person -- and, with an index loaded, gave the device that patient's national person number. ID-R5 could not fire, because the caller set the candidate type from the expected type.",
       "Two separate questions are answered here and they must not be conflated. (1) Is this target type LEGAL for this element in FHIR R4? That is a fact about the specification, not an interpretation; a violation is non-conformant input and is rejected under ID-R5. (2) Does this legal target type denote a PERSON? That is an ontological interpretation and carries a review status, because Observation.subject -> Group and -> Device are perfectly conformant FHIR and yet there is no human to mint.",
       "RelatedPerson is person_denoting and is a legal Encounter.participant.individual target. It was already indexed by PERSON_RESOURCE_TYPES, but the lookup key was only ever Patient or Practitioner, so the entry could never be reached and one human received a second IRI (the under-merge corollary of the same defect).",
-      "PractitionerRole is deliberately NOT person_denoting. It is a role resource: the person is behind its .practitioner reference, which this pilot does not dereference. Minting a person from it would attribute the role's identity to a human -- the OntoClean error R8a already corrected.",
+      "R13c, OPEN, raised 2026-12-02 by adversarial review. A RelatedPerson is NOT necessarily human. R4's own Scope and Usage examples include 'The owner or trainer of a horse' and 'A Guide Dog'; its Boundaries section says 'The person/animal'; and the standard practitioner-animalSpecies extension exists to declare the species of a service animal. It is scoped to RelatedPerson AND Practitioner, so both rows carry this. Verified on the live engine: an Encounter whose participant.individual is a RelatedPerson MINTS a person today, status mapped, with no note. No shipped fixture or expected graph contains a RelatedPerson, so no stored artifact is wrong; it fires on the first operator record that has one.",
+      "R13c decision, 2026-12-02: keep minting and record the caveat, rather than refusing RelatedPerson (which would re-open the under-merge DR-022 fixed) or dereferencing animalSpecies (which would be the first dereference this pilot performs). What is withdrawn is the CLAIM. person_denoting for RelatedPerson now means 'denotes an individual that this pilot treats as a person because it does not look further', not 'is a human'. See person_denoting_caveat on the affected entries.",
+      "PractitionerRole is deliberately NOT person_denoting. It is a role resource, and a human MAY sit behind its .practitioner reference -- which R4 makes OPTIONAL (0..1), so a conformant PractitionerRole may name nobody at all. This pilot does not dereference that hop and therefore neither confirms nor denies that a human is there. Minting a person from the role resource would attribute the role's identity to a human -- the OntoClean error R8a already corrected.",
       "R13, answered 2026-12-02. The reviewer took option A: a conformant reference that names no person is REFUSED, not mapped with a non-person subject and not decided case by case. The pilot already behaved this way; what the ruling changes is that it is now a decision on the record rather than an implementation detail nobody had ruled on. Option B was rejected because a graph with a Device where a person belongs is wrong in a way no downstream consumer can detect, and option C because a case-by-case rule is not a rule -- it is a place for a later run to differ from this one.",
       "R13a, answered 2026-12-02. NOT every non-person target is non-person in the same way, and ID-R15 used to say they were. A Device, a Group and a Location name no human. A PractitionerRole names one and we decline to follow the hop. Both refuse; only one of them is a fact about the data. ID-R16 splits the second out so the audit trail stops telling operators something false about their own records."
     ],
-    "status": "approved",
-    "reviewer_item": "R13 and R13a, answered 2026-12-02 (option A, plus the ID-R16 split). R13b stands as previously answered: RelatedPerson IS person-denoting, and reunification stays off under R8b.",
+    "status": "pilot-provisional",
+    "reviewer_item": "R13 and R13a ANSWERED 2026-12-02 (option A: refuse; plus the ID-R16 split). The status stays pilot-provisional ON PURPOSE: an answer was recorded, but this repository holds no artifact a test can check it against -- the ruling happened in conversation -- and the status was briefly flipped to approved on the strength of a guard the approving agent had rewritten in the same commit. Approved returns when a structured reviewer_decision block exists here in the shape quality_identity already uses (item, answer, reviewer_words verbatim, reviewer, reviewed_on), as code-interpretation.v1.json does for R10, and a test requires its fields. R13c is OPEN, see notes.",
     "defaults": {
       "target_type_not_legal_for_element": "rejected",
       "target_type_legal_but_not_person_denoting": "no-person",
@@ -335,7 +337,7 @@
         "person_denoting": [
           "Patient"
         ],
-        "status": "approved",
+        "status": "pilot-provisional",
         "note": "R4 Observation.subject targets Patient|Group|Device|Location. Only Patient is a human."
       },
       "Encounter.subject": {
@@ -346,7 +348,7 @@
         "person_denoting": [
           "Patient"
         ],
-        "status": "approved",
+        "status": "pilot-provisional",
         "note": "R4 Encounter.subject targets Patient|Group."
       },
       "Encounter.participant.individual": {
@@ -359,10 +361,20 @@
           "Practitioner",
           "RelatedPerson"
         ],
+        "person_denoting_caveat": {
+          "applies_to": [
+            "RelatedPerson",
+            "Practitioner"
+          ],
+          "reviewer_item": "R13c, OPEN",
+          "claim": "These types denote an INDIVIDUAL that this pilot treats as a person. They are not guaranteed to be human: the standard practitioner-animalSpecies extension is scoped to both, and R4's RelatedPerson examples include 'A Guide Dog' and 'The owner or trainer of a horse'.",
+          "behaviour": "Unchanged -- a person is minted. The caveat withdraws the claim, not the mapping. Refusing them would re-open the under-merge DR-022 fixed; reading animalSpecies would be the first dereference this pilot performs. Both were considered and are recorded as the alternatives R13c may still choose.",
+          "detectable": "A declared species would be visible in the referenced resource's extensions, which this pilot does not fetch. So the pilot cannot distinguish the cases, and this entry says so rather than asserting the common one."
+        },
         "person_behind_an_undereferenced_role": [
           "PractitionerRole"
         ],
-        "status": "approved",
+        "status": "pilot-provisional",
         "note": "R4 targets Practitioner|PractitionerRole|RelatedPerson. PractitionerRole is a role, not a human; the person sits behind its .practitioner reference and this pilot does not dereference it. That is why it is listed under person_behind_an_undereferenced_role and refused as ID-R16 rather than ID-R15: the refusal is identical, the stated reason is not."
       }
     }
