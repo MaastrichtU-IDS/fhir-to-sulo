@@ -26,10 +26,10 @@ the record rather than an implementation detail nobody had ruled on, and
 
 ```
 ID-R15 target-is-not-a-person
-  Observation.subject              -> Device/123            no human exists
-  Observation.subject              -> Group/123             no human exists
-  Observation.subject              -> Location/123          no human exists
-  Encounter.participant.individual -> PractitionerRole/pr1  A HUMAN EXISTS
+  Observation.subject              -> Device/123            no human at all
+  Observation.subject              -> Group/123             humans, but none IS the subject
+  Observation.subject              -> Location/123          no human at all
+  Encounter.participant.individual -> PractitionerRole/pr1  a human MAY be one hop away
 ```
 
 The last row is not like the others, and ID-R15's own text made it a lie. It
