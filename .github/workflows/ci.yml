@@ -1,0 +1,108 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'feat/**', 'integration/**']
+  pull_request:
+
+jobs:
+  contracts:
+    name: Contracts (no Docker)
+    # checkout@v7 / setup-python@v7 below, not v4 / v5. Those majors target
+    # Node 20; the runner was already force-upgrading them to Node 24 and
+    # warning about it, and when that forcing stops they fail the way the
+    # image roll did -- every job red in seconds, with the commits looking
+    # guilty. Bumping on our schedule beats being bumped on GitHub's.
+    #
+    # Neither bump changes how this workflow behaves. checkout's breaking
+    # change is `allow-unsafe-pr-checkout` under `pull_request_target`, which
+    # this workflow does not use; setup-python v7 dropped `pip-install`,
+    # which it does not use either. Dependencies still come from the pinned
+    # requirements files in the step below.
+    # Pinned, not `ubuntu-latest`. On 2026-11-30 that label rolled from
+    # Ubuntu 24.04 to 26.04 and every job died in `setup-python` with
+    # "The version '3.9' with architecture 'x64' was not found for Ubuntu
+    # 26.04" -- before a single test ran, which is why the runs went from
+    # ~19 min to ~10 s and why `gates` was skipped rather than red.
+    #
+    # actions/python-versions ships 3.9 for 20.04/22.04/24.04 and will not
+    # ship it for 26.04: 3.9 is end of life, so no new build is coming. The
+    # interpreter is not an incidental choice -- requirements-dev.txt and
+    # requirements-runtime.txt both record CPython 3.9.6 as the verified
+    # pilot interpreter, and CI that runs a different one is not evidence
+    # about the thing being shipped.
+    #
+    # So the runner is pinned like the SULO release, the engine image and the
+    # renderer are pinned. When 24.04 retires this breaks again, loudly and
+    # on a date that can be looked up, instead of silently on someone else's
+    # release schedule. Moving the pilot off 3.9 is a project decision, not a
+    # CI fix; until it is taken, this line is what keeps the two agreeing.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.9'
+      - name: Install pinned dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -r requirements-dev.txt -r requirements-runtime.txt
+      - name: Contract tests (pytest, authoritative)
+        run: make contracts
+      - name: Contract tests (stdlib fallback must also stay green)
+        run: make contracts-stdlib
+
+  engine:
+    # Without this job the Gate 1/2/3 suites never execute in CI: the map and
+    # driver tests skip unless FHIR_SULO_ENGINE_TESTS=1, and a skip is not a
+    # pass. This job is what makes those gates mean anything on a clean runner.
+    name: Engine, maps and integration (Docker)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.9'
+      - name: Install pinned dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -r requirements-dev.txt -r requirements-runtime.txt
+      - name: Build the pinned engine image
+        run: make engine-image
+      - name: Engine probes and tools, live engine REQUIRED (no skips)
+        env:
+          FHIR_SULO_REQUIRE_ENGINE: '1'
+          FHIR_SULO_ENGINE_TESTS: '1'
+        run: make engine-live
+      - name: Static analysis of every committed ShExMap pair (CD-1)
+        run: make lint-schemas
+      - name: Map and integration suites against the live engine
+        env:
+          FHIR_SULO_REQUIRE_ENGINE: '1'
+          FHIR_SULO_ENGINE_TESTS: '1'
+        run: PYTHONPATH=src .venv/bin/python -m pytest tests/contracts/maps tests/integration -q
+
+  gates:
+    name: Gate status
+    runs-on: ubuntu-24.04
+    needs: [contracts, engine]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.9'
+      - name: Install pinned dependencies
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install -r requirements-dev.txt -r requirements-runtime.txt
+      - name: Build the pinned engine image
+        run: make engine-image
+      - name: Report gate status
+        env:
+          FHIR_SULO_REQUIRE_ENGINE: '1'
+          FHIR_SULO_ENGINE_TESTS: '1'
+        # --fail-on mechanical: red when a condition FAILED, green when the
+        # only thing outstanding is the human sign-off. Without this the job
+        # is red from the day it is added until the reviewer answers, and a
+        # permanently red check is one nobody reads.
+        run: python3 tools/gate-check.py --all --report --fail-on mechanical
