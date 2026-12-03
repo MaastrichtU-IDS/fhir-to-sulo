@@ -396,6 +396,28 @@ PYTHONPATH=src:tests/integration .venv/bin/python -m unittest discover -s tests/
 Tests needing `rdflib`/`pyshacl` or a reasoner **skip with a message** saying what to install,
 rather than failing, so the contract tests still run on a bare interpreter.
 
+### What a green run does not tell you
+
+Two censuses measure the shape of the coverage behind the numbers. Run them before you trust a
+"5 of 5" or a "1189 passed" for anything you are about to rely on.
+
+```sh
+PYTHONPATH=src .venv/bin/python tools/error-path-census.py          # which raise/except sites ran
+PYTHONPATH=src .venv/bin/python tools/error-path-census.py --rules  # ...of the reviewed ID-Rn rules
+PYTHONPATH=src .venv/bin/python tools/corpus-shape-census.py        # which reviewed rulings have a case
+```
+
+The first two measure the **code**; the third measures the **inputs**. As of 2026-12-03 the
+corpus census reports **3 of 9** reviewed `(element, target type)` rulings have a stored case —
+so for six of them the suite is silent *in both directions*. That is not a defect list. It is
+the list of claims the test suite cannot support, and three shipped defects have already lived
+on it ([DR-031](decisions/DR-031-a-census-of-the-inputs-not-the-code.md)).
+
+If you are evaluating this pilot against your own data, the practical form of that is: a green
+run says the mapped paths behave as recorded. It says nothing about a resource shape no fixture
+contains — and `RelatedPerson`, `Group`, `Device`, `Location` and `PractitionerRole` subjects
+are all in that category today.
+
 ## 11. Troubleshooting
 
 | Symptom | Cause and fix |

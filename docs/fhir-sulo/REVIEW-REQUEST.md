@@ -1060,6 +1060,35 @@ it is one of the pilot's two map families.
 of exactly those ten, so the project's *machine-checked* record of the gap carries the same
 scope limit as the prose. That is both why the undercount persisted and the place to fix it.
 
+**Added 2026-12-03 — a third denominator, this one checkable without reading R4
+([DR-031](decisions/DR-031-a-census-of-the-inputs-not-the-code.md)).** The two figures above
+both compare against an external universe. Inside this repository the same gap is **3 of 5**:
+
+- `ingest.EXPECTED_REFERENCE_TYPES` names five reference-valued elements.
+- `reference_target_interpretation.elements` rules on three.
+- The two in the gap — `Observation.encounter` and `Observation.performer` — are resolved into
+  `SourceContext.resolved_references` and then never interpreted.
+
+No wrong graph results: `families.py` only ever asks about the three, and the table's default
+for an unlisted element is `rejected`. Two things are worth your attention anyway.
+
+First, that `rejected` default — DR-022's guard, installed after defaulting to the expected type
+let `Observation.subject -> Device/123` mint `Patient/123` — **had never been executed by any
+test** until this week. It cannot fire from the pipeline as shipped, because all three call
+sites are hardcoded to the three declared elements. It is live only for the next element
+somebody adds, which is exactly when it has to work. It now has tests, driven by HL7's own
+published blood-pressure example, which carries references at both unruled elements.
+
+Second, the guard that was supposed to cover this is named
+`EveryElementThePipelineResolvesHasAnEntry` — and it matches `entity_for_reference` call sites,
+which are the elements the pipeline *interprets*, not the ones it *resolves*. It passes with the
+gap open, and its name says it does not. That is the same shape as the `focus` miscount and the
+`UNPINNED` dict above: the check is real, and its denominator is narrower than its name.
+
+None of this changes R15's options. It changes how much of R15 can be settled by measurement
+rather than by reading the specification — and the in-repo part is small enough to close
+whichever way you rule.
+
 **What is not decided is which of them to support**, because each is a clinical and ontological
 question, not a parsing one:
 

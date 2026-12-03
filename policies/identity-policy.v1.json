@@ -1,6 +1,6 @@
 {
   "policy_id": "identity-policy",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "status": "draft-awaiting-reviewer",
   "owner": "Agent 5 (identity and terminology)",
   "notes": [
@@ -270,7 +270,7 @@
       "status": "pilot-provisional",
       "scope": "synthetic",
       "display": "Synthetic national person number (pilot only)",
-      "note": "A namespace this project controls, used so the R8b mechanism is LIVE and testable end to end rather than implemented-but-unreachable. It identifies nobody: no real register issues it. Allowlisting it blesses no real-world namespace, which is why it is `scope: synthetic` and why a test requires every interpretable entry to be."
+      "note": "A namespace this project controls, used so the R8b mechanism is EXERCISED rather than implemented-but-unreachable. It identifies nobody: no real register issues it. Allowlisting it blesses no real-world namespace, which is why it is `scope: synthetic` and why a test requires every interpretable entry to be. CORRECTED 1.2.4 (DR-031): this note read 'LIVE and testable END TO END', which the repository's own integration test contradicts -- tests/integration/test_composed_pipeline.py asserts the mechanism 'cannot be reached through the pipeline, because every shipped source schema requires Reference.reference'. Measured: R8b fires through entity_for_reference only when the logical reference ALSO carries Reference.type, which R4 does not require -- without it the type check refuses first as reference-target-type-unparsed -- and the full pipeline refuses earlier still at source-schema validation. Live at the service and at the bridge; not end to end. No allowlist entry moved."
     },
     {
       "system": "http://fhir.nl/fhir/NamingSystem/bsn",
@@ -387,6 +387,35 @@
         "status": "pilot-provisional",
         "note": "R4 targets Practitioner|PractitionerRole|RelatedPerson. PractitionerRole is a role, not a human; the person sits behind its .practitioner reference and this pilot does not dereference it. That is why it is listed under person_behind_an_undereferenced_role and refused as ID-R16 rather than ID-R15: the refusal is identical, the stated reason is not."
       }
+    },
+    "corpus_census": {
+      "recorded": "2026-12-03",
+      "decision_record": "DR-031",
+      "tool": "tools/corpus-shape-census.py",
+      "pinned_by": "tests/contracts/identity/test_the_corpus_cannot_test_most_of_the_table.py",
+      "declared_cells": 9,
+      "cells_with_a_stored_case": 3,
+      "empty": [
+        "Encounter.participant.individual -> PractitionerRole",
+        "Encounter.participant.individual -> RelatedPerson",
+        "Encounter.subject -> Group",
+        "Observation.subject -> Device",
+        "Observation.subject -> Group",
+        "Observation.subject -> Location"
+      ],
+      "what_an_empty_cell_means": "NOT that the ruling is safe. It means no stored case exercises it, so the suite is silent about that ruling in BOTH directions. DR-029 S3 (a RelatedPerson minted as a person) and DR-030 (the R14 shape) each sat in one of these cells while every run reported green.",
+      "elements_resolved_but_not_ruled_on": [
+        "Observation.encounter",
+        "Observation.performer"
+      ],
+      "elements_gap_note": "ingest.EXPECTED_REFERENCE_TYPES names five reference-valued elements; this table rules on three. The two in the gap are resolved into SourceContext.resolved_references and never interpreted. No wrong graph -- families.py asks only about the three, and the default for an unlisted element is `rejected`, a refusal now executed for the first time. This is review item R15 with an in-repo denominator; it does not replace the gap against the R4 StructureDefinitions."
     }
+  },
+  "person_identifying_identifier_systems_corpus_census": {
+    "recorded": "2026-12-03",
+    "decision_record": "DR-031",
+    "tool": "tools/corpus-shape-census.py",
+    "finding": "None of the three declared identifier systems appears in any fixture. The corpus carries exactly one identifier-only reference, at Observation.basedOn -- an element this table does not rule on.",
+    "why_this_is_recorded_not_fixed": "Adding a fixture that carries an allowlisted system through the full pipeline requires widening three source contracts, which test_composed_pipeline.py already names as a scope decision rather than a fix. R8b is exercised at the service and at the bridge; see the corrected note above."
   }
 }

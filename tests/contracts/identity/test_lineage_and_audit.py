@@ -80,8 +80,15 @@ def test_the_audit_record_has_every_required_part():
     # 1.2.1 DR-030 recorded the R14 gap in reference_scope -- a note, no rule
     # change, so no IRI moves, but the bundle digest does; 1.2.2 corrected the
     # R14 costing and extended person_denoting_caveat to Patient, which the
-    # patient-animal extension is scoped to (R13c). Notes only, no rule change.
-    assert versions["identity_policy"] == "1.2.3"
+    # patient-animal extension is scoped to (R13c); 1.2.3 recorded that R14's
+    # best known shape is collect-both and that DR-020 does not reach R14's
+    # contained sub-case; 1.2.4 DR-031 recorded the corpus census (3 of 9
+    # reviewed target-type rulings have a stored case) and CORRECTED the
+    # synthetic-system note, which claimed R8b was testable "end to end" while
+    # this repo's own integration test asserts it cannot reach the pipeline.
+    # Notes and measurements only, no rule change -- so no identity IRI moves,
+    # but the bundle digest does, which is why this pin exists.
+    assert versions["identity_policy"] == "1.2.4"
     assert len(versions["policy_bundle_digest"]) == 64
     assert len(record["decision_id"]) == 64
 
