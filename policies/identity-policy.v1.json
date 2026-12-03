@@ -1,6 +1,6 @@
 {
   "policy_id": "identity-policy",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "status": "draft-awaiting-reviewer",
   "owner": "Agent 5 (identity and terminology)",
   "notes": [
@@ -65,6 +65,7 @@
       }
     ],
     "accepted_merge_evidence_note": "No longer empty. R8b was answered on 2026-10-03: a shared person-identifying business identifier merges. The ALLOWLIST below is still empty, so no merge can occur yet; adding a system to it is the reviewed decision, and is what switches this on.",
+    "accepted_merge_evidence_r14_gap": "R14, OPEN. The `when` above says 'A reference carries exactly one FHIR Identifier whose system is listed' and states NO exclusion for a reference that also carries an address -- which is the ordinary shape of a cross-organisation reference. `IdentityService` implements that text: hand it evidence with both and it keys under ID-R12 on the identifier, across sources. The pipeline never hands it one. `ingest/references.py` sets identifier_system/identifier_value only on the identifier-only path, and the ReferenceEvidence built on the address path in `pipeline/services.py` leaves both unset, so the carried identifier reaches an evidence note and nothing else and ID-R12 is unreachable from any reference that has an address. No ID-Rn rule says so; it is an omission at one construction site, not a ruling. Measured 2026-12-03: passing it through is 3 added lines (2 in ingest, 1 in the bridge), collapses the three IRIs one human gets today into one, and fails exactly 1 of 975 tests -- the deliberate pin in tests/contracts/ingest/test_carried_identifier_is_not_silent.py. No shipped fixture carries a reference of this shape, so no IRI in the corpus moves. KEYING IS UNCHANGED until the reviewer answers R14; this records the gap so that reading the policy and reading the code give the same picture. DR-030.",
     "deployment_mode": "multi-source",
     "deployment_mode_note": "Set to multi-source on 2026-10-04: the reviewer stated the data will come from a variety of different healthcare systems. Each source MUST pass its own source_scope_id to ingest. Until that date pipeline/services.py held the scope as a module constant and passed it for every resource, so every source keyed as one and two hospitals' Patient/123 became ONE person. The scope now travels on SourceContext, per resource, and a context without one is rejected rather than defaulted.",
     "consequence_of_multi_source": "With no allowlisted person-identifying identifier, the same human seen at five systems is FIVE person entities. That is the correct conservative outcome under R2b -- five records, no reviewed evidence they are one person -- but it is a large effect at this scale, and it makes person_identifying_identifier_systems the only mechanism that can ever reunite them. R8b is therefore no longer an edge case; it is the primary cross-system identity rule."

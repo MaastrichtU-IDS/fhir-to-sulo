@@ -897,10 +897,50 @@ allowlisted — which is what the policy text already says.
 **C.** Both are used: key on the identifier, keep the address as lineage, and treat a
 disagreement between them as an ambiguity to refuse rather than resolve.
 
-**Nothing is implemented.** Keying is unchanged. The only change made is that the dropped
-identifier is now **recorded in the evidence notes** instead of vanishing, because settling
-this by silence is how it went unnoticed. `tests/contracts/ingest/test_carried_identifier_is_not_silent.py`
-pins both halves: the note is present, and keying has *not* moved.
+**Keying is unchanged**, and that is still the state. But the framing above was measured on
+2026-12-03 and found misleading in a way that matters to this ruling, so it is corrected here.
+See [DR-030](decisions/DR-030-the-layer-below-already-keys-on-it.md) and
+`tests/contracts/identity/test_r14_the_layer_below_already_keys_on_it.py`.
+
+**`IdentityService` already implements B.** Hand it evidence carrying both an address and an
+allowlisted identifier and it keys on the identifier under `ID-R12`, ignoring scope and
+address — one IRI across two sources, identical to the identifier-only spelling. That is the
+policy's text, executed.
+
+**What withholds it is one construction site.** `ingest/references.py` sets
+`identifier_system`/`identifier_value` only on the identifier-only path, and the
+`ReferenceEvidence` built on the address path in `pipeline/services.py` leaves both unset. The
+carried identifier reaches an evidence note and goes no further, so `ID-R12` is unreachable
+from any reference that has an address. **No `ID-Rn` rule says so.** The rule set covers an
+identifier without an address (`ID-R14`) and an address without an identifier (`ID-R1`); a
+reference carrying both is in neither, and `ID-R14`'s `when` excludes itself from it in so many
+words — *"has no resource address"*.
+
+So this is not three options at equal cost. **B is three added lines** — two in `ingest`, one
+in the bridge — measured in a throwaway worktree: the three IRIs one human gets today collapse
+to one, and **exactly 1 of 975 tests fails**, the deliberate pin in
+`tests/contracts/ingest/test_carried_identifier_is_not_silent.py` that exists to make this
+change visible. 733 contract tests and 242 integration tests against the live engine were
+otherwise unaffected. **No shipped fixture carries a reference of this shape** (0 of them,
+scanned), so no IRI in the corpus moves either way.
+
+**A is the one that needs work**, because choosing it means writing the rule that does not
+exist — the address-wins case currently rests on an omission, not a ruling, and `cost_accepted`
+in the policy already accepts that an IRI moves when a record starts carrying an allowlisted
+identifier.
+
+One caveat against over-reading the three-IRI figure: when a **person index** is loaded, the
+address path already reunifies, because the index maps (scope, resource type, resource id) to
+the person number on the `Patient` *resource*. The carried identifier is the only evidence
+available precisely when that resource is **not in the corpus** — the cross-organisation case,
+which is the case this item is about.
+
+The dropped identifier is **recorded in the evidence notes** rather than vanishing, because
+settling this by silence is how it went unnoticed, and the gap is now recorded in the identity
+policy itself (`reference_scope.accepted_merge_evidence_r14_gap`) so that reading the policy
+and reading the code give the same picture.
+`tests/contracts/ingest/test_carried_identifier_is_not_silent.py` pins both halves: the note is
+present, and keying has *not* moved.
 
 ---
 
