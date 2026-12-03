@@ -40,7 +40,7 @@ held.
 | ★ | [DR-027](DR-027-measuring-which-error-paths-have-ever-run.md) | an error-path census: 192 of 304 never executed. **No new defect**; two reviewed rules and the R13 pipeline path had never run, and now do. **Addendum 2026-12-02:** the census was counting 12 of 12 over a denominator that silently omitted ID-R15 |
 | | [DR-028](DR-028-the-ci-runner-was-the-one-thing-never-pinned.md) | CI had been red since 2026-11-30 and ran no test: `ubuntu-latest` rolled to 26.04, which has no Python 3.9. The runner is now pinned like everything else |
 | ★ | [DR-029](DR-029-a-role-is-not-a-person-but-it-names-one.md) | **R13 answered: refuse.** R13a splits ID-R16 out of ID-R15 — a `PractitionerRole` *does* name a human, and saying otherwise told operators something false about their own data |
-| ★ | [DR-030](DR-030-the-layer-below-already-keys-on-it.md) | **R14, finding only.** `IdentityService` already keys on an identifier carried beside an address; the bridge never passes it one, and no rule says so. Option B is 3 lines and fails 1 test of 975 |
+| ★ | [DR-030](DR-030-the-layer-below-already-keys-on-it.md) | **R14, finding only.** `IdentityService` already keys on an identifier carried beside an address; the bridge never passes it one, and no rule says so. **Addendum:** the 3-line costing was wrong — the patch regresses the person-index path, B is 4 lines, and "1 of 975" is 4 of 1158 |
 
 ## Ingestion (DR-1xx)
 

@@ -78,8 +78,10 @@ def test_the_audit_record_has_every_required_part():
     # 1.1.0 DR-022 added reference_target_interpretation; 1.2.0 DR-029 added
     # ID-R16, splitting the PractitionerRole refusal out of ID-R15 (R13a);
     # 1.2.1 DR-030 recorded the R14 gap in reference_scope -- a note, no rule
-    # change, so no IRI moves, but the bundle digest does.
-    assert versions["identity_policy"] == "1.2.1"
+    # change, so no IRI moves, but the bundle digest does; 1.2.2 corrected the
+    # R14 costing and extended person_denoting_caveat to Patient, which the
+    # patient-animal extension is scoped to (R13c). Notes only, no rule change.
+    assert versions["identity_policy"] == "1.2.3"
     assert len(versions["policy_bundle_digest"]) == 64
     assert len(record["decision_id"]) == 64
 

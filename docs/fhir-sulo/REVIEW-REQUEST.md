@@ -3,8 +3,13 @@
 **Status:** OPEN — 13 of 15 items have a reviewer answer; **R14 and R15 are raised and unanswered**.
 The request is **not closed**.
 Answered is not signed off: every terminology and vocabulary binding is still
-`pilot-provisional`, **nothing is `approved`**, and `clinically_signed_off_statuses` is empty of
-members. `reference_target_interpretation` was briefly flipped to `approved` on R13's answer and
+`pilot-provisional` and **nothing is `approved`**. (Corrected 2026-12-03: earlier revisions of
+this line, and of the note under R13, said `clinically_signed_off_statuses` *is empty*. It is
+not — it reads `["approved"]` in `unit-policy`, `code-interpretation` and
+`participation-type-interpretation`, and `identity-policy` has no such field. What is empty is
+the set of entries *holding* that status. The intended point was true; the sentence was not,
+and in a document whose job is precision about what is signed off that is the wrong place to be
+loose.) `reference_target_interpretation` was briefly flipped to `approved` on R13's answer and
 has been **reverted** — the answer is real and recorded, but the repository holds no artifact a
 test can check it against, and the flip rested on a guard the approving agent had rewritten in
 the same commit (DR-029 addendum). Three answers also carry live residues — **R2** is explicitly provisional and flagged
@@ -805,7 +810,8 @@ than asserting something unverified — and because ID-R5 and the new ID-R15 alr
 >
 > This answer covers **which conformant references are refused**. It does not move any
 > terminology or vocabulary binding off `pilot-provisional`, and
-> `clinically_signed_off_statuses` is still empty — that is a separate sign-off.
+> no entry anywhere holds `approved`, which is what `clinically_signed_off_statuses` names as
+> clinical sign-off — that is a separate sign-off.
 
 Two sub-questions travel with it:
 
@@ -881,7 +887,7 @@ that would reunify the record with another source's:
 
 ```
 mumc-r4     subject = {"reference":"Patient/123", "identifier":{BSN, "900001"}}  -> person-fed66683…
-radboud-r4  subject = {"reference":"Patient/777", "identifier":{BSN, "900001"}}  -> person-30ef6675…
+radboud-r4  subject = {"reference":"Patient/777", "identifier":{BSN, "900001"}}  -> person-ff406d43…
 the same BSN written as an identifier-only reference                             -> person-39e69ed5…
 ```
 
@@ -916,13 +922,73 @@ identifier without an address (`ID-R14`) and an address without an identifier (`
 reference carrying both is in neither, and `ID-R14`'s `when` excludes itself from it in so many
 words — *"has no resource address"*.
 
-So this is not three options at equal cost. **B is three added lines** — two in `ingest`, one
-in the bridge — measured in a throwaway worktree: the three IRIs one human gets today collapse
-to one, and **exactly 1 of 975 tests fails**, the deliberate pin in
-`tests/contracts/ingest/test_carried_identifier_is_not_silent.py` that exists to make this
-change visible. 733 contract tests and 242 integration tests against the live engine were
-otherwise unaffected. **No shipped fixture carries a reference of this shape** (0 of them,
-scanned), so no IRI in the corpus moves either way.
+So this is not three options at equal cost. ~~**B is three added lines**~~ — **corrected
+2026-12-03 by independent review, re-measured and confirmed. The costing below was wrong in
+three ways, and the reassurance at the end of it was backwards.**
+
+**B is four lines, not three, and the fourth is in the file this section said needs no change.**
+The 3-line patch **regresses** the person-index path. `_allowlisted_person_identifiers`
+consults the index only when the candidate carries *no identifier at all*, so passing through a
+carried **non-allowlisted** identifier — an MRN, a visit number, a local record number, the
+ordinary content of `Reference.identifier` — shadows the index, fails the allowlist, and drops
+the person back onto the record address. Measured with an index loaded:
+
+```
+                            baseline                 3-line patch
+address only                ID-R12 person-39e69ed5   ID-R12 person-39e69ed5
+address + NON-allowlisted   ID-R12 person-39e69ed5   ID-R1  person-fed66683   <- regression
+address + allowlisted       ID-R12 person-39e69ed5   ID-R12 person-39e69ed5
+address + CONFLICTING       ID-R12 person-39e69ed5   ID-R12 person-d304d16b   <- silent
+```
+
+That is R14's own defect running backwards, introduced by R14's own fix, in the index-loaded
+configuration this pilot is heading for. One further line in `identity/service.py`, falling
+back to the index when the carried system is not allowlisted, repairs row two.
+
+**Row four makes option C implementable.** A carried identifier that *conflicts* with the index
+wins silently — no note, no refusal, the same rule id as agreement. Whenever an index is
+loaded that disagreement is detectable, so C is not an alternative to B; it is the refusal rule
+B needs. (Without an index there is nothing within a single reference to compare against, so
+"refuse when they disagree" is meaningful exactly where the index is loaded.)
+
+**The test figure was wrong.** "1 of 975" silently omitted `tests/engine` (173 tests). The
+suite is **1158** — 743 contracts, 242 integration, 173 engine. Under the 3-line patch **4
+fail**, three of them in DR-030's own test file, added after the measurement was taken.
+
+**And the zero was a blind spot, not a safety margin.** No shipped fixture carries a reference
+with both an address and an identifier — 0 of 112 fixture files, re-scanned. That was offered
+here as reassurance: *"no IRI in the corpus moves either way."* It is the opposite. **1154 of
+1158 tests pass with the regression above live**, including the multi-source reunification
+integration test, *because* nothing exercises this shape. The zero is the reason this path
+cannot be measured by the corpus in either direction.
+
+There is also a **third construction site**: a contained reference carrying an allowlisted
+identifier still keys `ID-R8` on the container and ignores it. DR-020 may well be right to keep
+contained resources out of this, but that should be a ruling rather than the same omission a
+third time.
+
+**A better shape, measured 2026-12-03, which subsumes the fourth line.** Make
+`_allowlisted_person_identifiers` **collect both** sources for a candidate — the carried
+identifier and the indexed one — instead of treating the index as a fallback. The
+non-allowlisted row returns to `ID-R12`, an agreeing identifier dedups to one pair and keys
+normally, and a conflicting one produces two pairs that hit `ID-R13`'s **existing** arity check
+and refuse. Full suite under that shape: 4 failed, 1154 passed — the same four deliberate pins.
+
+So **option C needs no new mechanism**; the ambiguity machinery already covers it. What it does
+need is a **new reason code**: `ID-R13` says *"reference %r carries %d discordant
+person-identifying identifiers"*, but here the reference carries **one** and the other came
+from the index, so an operator is sent hunting for a second identifier that is not in their
+data. Correct refusal, false stated reason — exactly the situation DR-029 settled when it split
+`ID-R16` out of `ID-R15`.
+
+**The contained reference is R14's third sub-case and should be ruled on, not inherited.**
+DR-020's reasoning does not reach it — DR-020 is about index-key collision on
+`(scope, type, id)`, and a BSN arriving *on* the reference involves no id matching at all — but
+part of its risk survives, and a contained resource is where the record/fact distinction is
+thinnest. Details in DR-030's second addendum.
+
+`tests/contracts/identity/test_a_carried_identifier_must_not_shadow_the_index.py` pins the trap
+so whoever implements B meets it rather than discovers it.
 
 **A is the one that needs work**, because choosing it means writing the rule that does not
 exist — the address-wins case currently rests on an omission, not a ruling, and `cost_accepted`
@@ -955,7 +1021,7 @@ outside it, and a resource carrying any of them cannot be rendered, so no graph 
 
 | element | why it matters |
 | --- | --- |
-| `focus` | part of the Normative resource. The spec's own case is *"fetus observations in a mother's record"* |
+| `focus` | the spec's own case is *"fetus observations in a mother's record"*. **Corrected 2026-12-03:** an earlier revision said "part of the Normative resource". `Observation` is Normative from v4.0.0, but `focus` is the one element in the structure table flagged **Trial Use** — and it was the sentence doing most of the work to put `focus` first |
 | `valueInteger`, `valueRange`, `valueRatio`, `valueSampledData` | ordinary shapes for a lab result |
 | `effectiveTiming`, `valueDateTime`, `valuePeriod`, `valueTime`, `valueBoolean` | |
 
@@ -963,6 +1029,23 @@ outside it, and a resource carrying any of them cannot be rendered, so no graph 
 traceback, discarding resources already mapped and writing no output file. They are now
 `REJECTED` with the element named, in the batch line and the audit trail, and the rest of the
 run completes. Nothing is dropped silently and no graph is asserted.
+
+**Corrected 2026-12-03 by independent review: the ten is right for what it measures, and what
+it measures is Observation's top level only.** The review's own diff against the R4
+StructureDefinitions puts the full gap near ~125 conformant spellings once
+`Observation.component.value[x]` (8), `Encounter`'s top level (15, including `reasonCode`,
+`priority`, `serviceType`, `location`, `length`, `diagnosis`, `hospitalization`), five Encounter
+backbone types pinned nowhere, and the contained `Patient`/`Practitioner` types are included.
+Measuring instead against this repo's own `profiles/fhir-r4-element-table.json` — a narrower
+universe, since that table is itself a subset of R4 and does not list `Encounter.reasonCode` at
+all — gives **111** unpinned spellings. The two numbers use different denominators and are both
+recorded rather than merged; the agreement that matters is that the figure is an order of
+magnitude above ten, and that **`Encounter` has never been audited for this at all** although
+it is one of the pilot's two map families.
+
+`tests/contracts/ingest/test_unrenderable_is_a_refusal.py` holds a hand-written `UNPINNED` dict
+of exactly those ten, so the project's *machine-checked* record of the gap carries the same
+scope limit as the prose. That is both why the undercount persisted and the place to fix it.
 
 **What is not decided is which of them to support**, because each is a clinical and ontological
 question, not a parsing one:
