@@ -9,7 +9,20 @@ not — it reads `["approved"]` in `unit-policy`, `code-interpretation` and
 `participation-type-interpretation`, and `identity-policy` has no such field. What is empty is
 the set of entries *holding* that status. The intended point was true; the sentence was not,
 and in a document whose job is precision about what is signed off that is the wrong place to be
-loose.) `reference_target_interpretation` was briefly flipped to `approved` on R13's answer and
+loose.)
+
+**On what would let `approved` return**, revised the same day and for the same reason: the bar
+this request has been holding — a `reviewer_decision` block carrying `reviewer_words` — is
+*too loose*, and would not have stopped the self-approval it was written for. A test can check
+only that those fields exist and are non-empty, and an agent can write all of them in the
+commit that sets the status. The mechanism with the property that matters is a **git-history**
+check: blame the policy file, find the commit that last set a status to `approved`, and fail
+unless it carries no `Co-Authored-By: Claude*` trailer — better, unless it is signed. Measured
+here: 138 commits, **none signed**, 117 trailered; of the 21 untrailed, 18 are merges and three
+are early agent commits, so **none is human-authored** and the trailer's absence currently means
+"merge", not "human". The seam — a merge is an untrailed commit an agent can make at will — is
+written up in `tests/contracts/identity/test_reference_target_table_is_coherent.py`, beside the
+assertion it would replace. `reference_target_interpretation` was briefly flipped to `approved` on R13's answer and
 has been **reverted** — the answer is real and recorded, but the repository holds no artifact a
 test can check it against, and the flip rested on a guard the approving agent had rewritten in
 the same commit (DR-029 addendum). Three answers also carry live residues — **R2** is explicitly provisional and flagged
